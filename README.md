@@ -68,6 +68,8 @@ by hand through a human.
 
 ## Architecture
 
+![SPLA architecture showing entry points, the agent runtime, local and cloud models, tools, resources and both directions of MCP.](Images/spla-architecture-flow.en.svg)
+
 Internally the system is laid out in layers — from concepts that know nothing about the protocol or
 the OS, up to the windows people talk to the agent through:
 
@@ -107,6 +109,12 @@ its own any more.
 
 Each project has its own chats and agent state; one service can serve several projects and clients
 at once.
+
+## Chat workflows
+
+![The parent chat delegates work to child chats. Independent chats exchange messages. A batch run starts one chat for each task and model pairing.](Images/spla-chat-scenarios.en.svg)
+
+See [batch mode in the CLI guide](docs/README_CLI.en.md#chat-run--batch-mode).
 
 ## Tools
 

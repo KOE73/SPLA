@@ -1,0 +1,498 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 512" width="1160" height="512" lang="en" xml:lang="en" role="img" aria-labelledby="title desc">
+  <title id="title">SPLA architecture</title>
+  <desc id="desc">Web, desktop, CLI, .NET apps and external agents connect on the left. SPLA's runtime, tools and MCP components are in the center. Local and cloud LLMs have their own group, separate from resources and external MCP servers.</desc>
+  <defs>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#a4b8b8" opacity=".4"/>
+    </pattern>
+    <marker id="idle-blue" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="8" markerHeight="9" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#79a0bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="live-blue" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="10" markerHeight="11" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#2b78ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="idle-green" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="8" markerHeight="9" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#76a995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="live-green" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="10" markerHeight="11" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#27856b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="idle-amber" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="8" markerHeight="9" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#ba9a66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="live-amber" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="10" markerHeight="11" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#ae742b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="idle-violet" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="8" markerHeight="9" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#9b8ab9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="live-violet" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="10" markerHeight="11" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#7448aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <symbol id="icon-clients" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 21h10m-5-4v4"/></symbol>
+    <symbol id="icon-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></symbol>
+    <symbol id="icon-agent" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4m-4 5h.01m7.99 0h.01M9 16h6"/></symbol>
+    <symbol id="icon-plug" viewBox="0 0 24 24"><path d="M9 3v5m6-5v5M7 8h10v3a5 5 0 0 1-10 0V8Zm5 8v5"/></symbol>
+    <symbol id="icon-model" viewBox="0 0 24 24"><path d="M12 6a3 3 0 0 0-5.8-1A4 4 0 0 0 4 11a4 4 0 0 0 1 6.8A3.5 3.5 0 0 0 12 18V6Zm0 0a3 3 0 0 1 5.8-1A4 4 0 0 1 20 11a4 4 0 0 1-1 6.8A3.5 3.5 0 0 1 12 18M7 9c.2 1.2 1 2 2 2m6 0c1 0 1.8-.8 2-2m-9 6h1m6 0h1"/></symbol>
+    <symbol id="icon-cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9A5.5 5.5 0 0 1 17 8a5 5 0 0 1 0 10Z"/></symbol>
+    <symbol id="icon-tools" viewBox="0 0 24 24"><path d="M4 8h16v12H4zM8 8V5h8v3m-12 5h16m-10 0v2h4v-2"/></symbol>
+    <symbol id="icon-data" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="icon-project" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3z"/></symbol>
+  </defs>
+  <style>
+    text { font-family: system-ui, "Segoe UI", sans-serif; fill: #203b41; }
+    .heading { font-size: 32px; font-weight: 730; }
+    .subtitle, .caption { font-size: 17px; fill: #446069; }
+    .zone-title { font-size: 20px; font-weight: 730; fill: var(--ink); }
+    .zone-note { font-size: 13.5px; fill: var(--ink); }
+    .card-title { font-size: 18.5px; font-weight: 680; }
+    .card-title.compact { font-size: 16px; }
+    .card-note, .wire-label { font-size: 14px; fill: #446069; }
+    .caption-title { font-size: 19px; font-weight: 720; }
+    .wire-label { font-weight: 630; }
+    .zone { fill: var(--fill); stroke: var(--border); stroke-width: 1.5; }
+    .zone-head, .icon-chip { fill: var(--head); }
+    .zone-rule { stroke: var(--border); }
+    .icon { fill: none; stroke: var(--ink); stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+    .card { fill: #fff; stroke: var(--border); stroke-width: 1.4; }
+    .card-focus { fill: var(--head); stroke: var(--accent); stroke-width: 2.5; }
+    .track, .rim, .current, .packet { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .track { stroke: var(--line); stroke-width: 1.8; }
+    .rim { stroke: #fff; stroke-width: 6.5; }
+    .current { stroke: var(--accent); stroke-width: 3; }
+    .back .track, .back .current { stroke-dasharray: 4 5; }
+    .port { fill: #fff; stroke: var(--line); stroke-width: 1.4; }
+    .live-port { fill: var(--accent); stroke: #fff; stroke-width: 1.4; }
+    .packet { stroke: #fcffff; stroke-width: 1.5; stroke-dasharray: 6 94; animation: travel 1.55s linear infinite; }
+    @keyframes travel { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+    .fx { opacity: 0; animation-duration: 36s; animation-timing-function: linear; animation-iteration-count: infinite; }
+    .rest { opacity: 1; }
+    .blue { --ink: #255e89; --line: #79a0bd; --border: #abc7dd; --fill: #eaf3fa; --head: #daeaf6; --accent: #2b78ba; }
+    .blue .track { marker-end: url(#idle-blue); }
+    .blue .current { marker-end: url(#live-blue); }
+    .green { --ink: #246b56; --line: #76a995; --border: #a7cbbd; --fill: #eaf5ef; --head: #dceee4; --accent: #27856b; }
+    .green .track { marker-end: url(#idle-green); }
+    .green .current { marker-end: url(#live-green); }
+    .amber { --ink: #82551d; --line: #ba9a66; --border: #d8c4a0; --fill: #fbf4e8; --head: #f6e9d2; --accent: #ae742b; }
+    .amber .track { marker-end: url(#idle-amber); }
+    .amber .current { marker-end: url(#live-amber); }
+    .violet { --ink: #573782; --line: #9b8ab9; --border: #c6b6df; --fill: #f3edf9; --head: #e8def6; --accent: #7448aa; }
+    .violet .track { marker-end: url(#idle-violet); }
+    .violet .current { marker-end: url(#live-violet); }
+    .overview { animation-name: overview; }
+    @keyframes overview { 0% { opacity: 1; } 7.83333% { opacity: 1; } 8.33333% { opacity: 0; } 100% { opacity: 0; } }
+    .local { animation-name: local; }
+    @keyframes local { 0% { opacity: 0; } 7.83333% { opacity: 0; } 8.33333% { opacity: 1; } 30.05556% { opacity: 1; } 30.55556% { opacity: 0; } 100% { opacity: 0; } }
+    .inbound { animation-name: inbound; }
+    @keyframes inbound { 0% { opacity: 0; } 30.05556% { opacity: 0; } 30.55556% { opacity: 1; } 52.27778% { opacity: 1; } 52.77778% { opacity: 0; } 100% { opacity: 0; } }
+    .outbound { animation-name: outbound; }
+    @keyframes outbound { 0% { opacity: 0; } 52.27778% { opacity: 0; } 52.77778% { opacity: 1; } 74.5% { opacity: 1; } 75% { opacity: 0; } 100% { opacity: 0; } }
+    .embed { animation-name: embed; }
+    @keyframes embed { 0% { opacity: 0; } 74.5% { opacity: 0; } 75% { opacity: 1; } 99.5% { opacity: 1; } 100% { opacity: 1; } }
+    .ask { animation-name: ask; }
+    @keyframes ask { 0% { opacity: 0; } 7.83333% { opacity: 0; } 8.33333% { opacity: 1; } 13.38889% { opacity: 1; } 13.88889% { opacity: 0; } 100% { opacity: 0; } }
+    .localRun { animation-name: localRun; }
+    @keyframes localRun { 0% { opacity: 0; } 13.38889% { opacity: 0; } 13.88889% { opacity: 1; } 21.72222% { opacity: 1; } 22.22222% { opacity: 0; } 100% { opacity: 0; } }
+    .localBack { animation-name: localBack; }
+    @keyframes localBack { 0% { opacity: 0; } 21.72222% { opacity: 0; } 22.22222% { opacity: 1; } 30.05556% { opacity: 1; } 30.55556% { opacity: 0; } 100% { opacity: 0; } }
+    .inRun { animation-name: inRun; }
+    @keyframes inRun { 0% { opacity: 0; } 30.05556% { opacity: 0; } 30.55556% { opacity: 1; } 43.94444% { opacity: 1; } 44.44444% { opacity: 0; } 100% { opacity: 0; } }
+    .inBack { animation-name: inBack; }
+    @keyframes inBack { 0% { opacity: 0; } 43.94444% { opacity: 0; } 44.44444% { opacity: 1; } 52.27778% { opacity: 1; } 52.77778% { opacity: 0; } 100% { opacity: 0; } }
+    .outRun { animation-name: outRun; }
+    @keyframes outRun { 0% { opacity: 0; } 52.27778% { opacity: 0; } 52.77778% { opacity: 1; } 66.16667% { opacity: 1; } 66.66667% { opacity: 0; } 100% { opacity: 0; } }
+    .outBack { animation-name: outBack; }
+    @keyframes outBack { 0% { opacity: 0; } 66.16667% { opacity: 0; } 66.66667% { opacity: 1; } 74.5% { opacity: 1; } 75% { opacity: 0; } 100% { opacity: 0; } }
+    .embedRun { animation-name: embedRun; }
+    @keyframes embedRun { 0% { opacity: 0; } 74.5% { opacity: 0; } 75% { opacity: 1; } 88.38889% { opacity: 1; } 88.88889% { opacity: 0; } 100% { opacity: 0; } }
+    .embedBack { animation-name: embedBack; }
+    @keyframes embedBack { 0% { opacity: 0; } 88.38889% { opacity: 0; } 88.88889% { opacity: 1; } 99.5% { opacity: 1; } 100% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .fx, .packet { animation: none; } }
+  </style>
+  <rect width="1160" height="512" rx="18" fill="#f6faf8"/>
+  <rect x="1" y="1" width="1158" height="510" rx="17" fill="url(#dots)" stroke="#cadbd3"/>
+  <text x="32" y="49" class="heading">SPLA architecture</text>
+  <text x="32" y="76" class="subtitle">Entry points, shared tools and external systems</text>
+<g class="blue">
+  <rect x="30" y="101" width="240" height="316" rx="15" class="zone"/>
+  <rect x="31" y="102" width="238" height="50" rx="14" class="zone-head"/>
+  <path class="zone-rule" d="M32 152H268"/>
+  <use href="#icon-clients" x="45" y="117" width="20" height="20" class="icon"/>
+  <text x="73" y="125" class="zone-title">Entry points</text>
+  <text x="73" y="143" class="zone-note">Who connects to SPLA</text>
+</g>
+<g class="green">
+  <rect x="310" y="101" width="514" height="316" rx="15" class="zone"/>
+  <rect x="311" y="102" width="512" height="50" rx="14" class="zone-head"/>
+  <path class="zone-rule" d="M312 152H822"/>
+  <use href="#icon-tools" x="325" y="117" width="20" height="20" class="icon"/>
+  <text x="353" y="125" class="zone-title">SPLA components</text>
+  <text x="353" y="143" class="zone-note">Runtime, tools and MCP</text>
+</g>
+<g class="violet">
+  <rect x="864" y="101" width="266" height="141" rx="15" class="zone"/>
+  <rect x="865" y="102" width="264" height="33" rx="14" class="zone-head"/>
+  <path class="zone-rule" d="M866 135H1128"/>
+  <use href="#icon-model" x="879" y="108" width="20" height="20" class="icon"/>
+  <text x="907" y="125" class="zone-title">Language models</text>
+</g>
+<g class="amber">
+  <rect x="864" y="251" width="266" height="166" rx="15" class="zone"/>
+  <rect x="865" y="252" width="264" height="32" rx="14" class="zone-head"/>
+  <path class="zone-rule" d="M866 284H1128"/>
+  <use href="#icon-data" x="879" y="258" width="20" height="20" class="icon"/>
+  <text x="907" y="275" class="zone-title">Resources and services</text>
+</g>
+<g class="route blue">
+  <path class="track" d="M251 181C284 181 297 194 329 194"/>
+  <circle class="port" cx="251" cy="181" r="2.7"/>
+  <g class="fx ask">
+    <path class="rim" d="M251 181C284 181 297 194 329 194"/>
+    <path class="current" d="M251 181C284 181 297 194 329 194"/>
+    <path class="packet" pathLength="100" d="M251 181C284 181 297 194 329 194"/>
+    <circle class="live-port" cx="251" cy="181" r="3.8"/>
+  </g>
+</g>
+<g class="route blue back">
+  <path class="track" d="M329 205C297 205 284 195 251 195"/>
+  <circle class="port" cx="329" cy="205" r="2.7"/>
+  <g class="fx localBack">
+    <path class="rim" d="M329 205C297 205 284 195 251 195"/>
+    <path class="current" d="M329 205C297 205 284 195 251 195"/>
+    <path class="packet" pathLength="100" d="M329 205C297 205 284 195 251 195"/>
+    <circle class="live-port" cx="329" cy="205" r="3.8"/>
+  </g>
+</g>
+<g class="route blue">
+  <path class="track" d="M251 251C287 251 293 217 329 217"/>
+  <circle class="port" cx="251" cy="251" r="2.7"/>
+  <g class="fx embedRun">
+    <path class="rim" d="M251 251C287 251 293 217 329 217"/>
+    <path class="current" d="M251 251C287 251 293 217 329 217"/>
+    <path class="packet" pathLength="100" d="M251 251C287 251 293 217 329 217"/>
+    <circle class="live-port" cx="251" cy="251" r="3.8"/>
+  </g>
+</g>
+<g class="route blue back">
+  <path class="track" d="M329 228C296 228 284 266 251 266"/>
+  <circle class="port" cx="329" cy="228" r="2.7"/>
+  <g class="fx embedBack">
+    <path class="rim" d="M329 228C296 228 284 266 251 266"/>
+    <path class="current" d="M329 228C296 228 284 266 251 266"/>
+    <path class="packet" pathLength="100" d="M329 228C296 228 284 266 251 266"/>
+    <circle class="live-port" cx="329" cy="228" r="3.8"/>
+  </g>
+</g>
+<g class="route blue">
+  <path class="track" d="M251 324C282 324 298 303 329 303"/>
+  <circle class="port" cx="251" cy="324" r="2.7"/>
+  <g class="fx inRun">
+    <path class="rim" d="M251 324C282 324 298 303 329 303"/>
+    <path class="current" d="M251 324C282 324 298 303 329 303"/>
+    <path class="packet" pathLength="100" d="M251 324C282 324 298 303 329 303"/>
+    <circle class="live-port" cx="251" cy="324" r="3.8"/>
+  </g>
+</g>
+<g class="route blue back">
+  <path class="track" d="M329 318C296 318 283 340 251 340"/>
+  <circle class="port" cx="329" cy="318" r="2.7"/>
+  <g class="fx inBack">
+    <path class="rim" d="M329 318C296 318 283 340 251 340"/>
+    <path class="current" d="M329 318C296 318 283 340 251 340"/>
+    <path class="packet" pathLength="100" d="M329 318C296 318 283 340 251 340"/>
+    <circle class="live-port" cx="329" cy="318" r="3.8"/>
+  </g>
+</g>
+<g class="route violet">
+  <path class="track" d="M534 188C650 188 734 151 883 151"/>
+  <circle class="port" cx="534" cy="188" r="2.7"/>
+  <g class="fx ask">
+    <path class="rim" d="M534 188C650 188 734 151 883 151"/>
+    <path class="current" d="M534 188C650 188 734 151 883 151"/>
+    <path class="packet" pathLength="100" d="M534 188C650 188 734 151 883 151"/>
+    <circle class="live-port" cx="534" cy="188" r="3.8"/>
+  </g>
+</g>
+<g class="route violet back">
+  <path class="track" d="M883 169C734 169 650 199 534 199"/>
+  <circle class="port" cx="883" cy="169" r="2.7"/>
+  <g class="fx ask">
+    <path class="rim" d="M883 169C734 169 650 199 534 199"/>
+    <path class="current" d="M883 169C734 169 650 199 534 199"/>
+    <path class="packet" pathLength="100" d="M883 169C734 169 650 199 534 199"/>
+    <circle class="live-port" cx="883" cy="169" r="3.8"/>
+  </g>
+</g>
+<g class="route violet">
+  <path class="track" d="M534 209C650 209 734 202 883 202"/>
+  <circle class="port" cx="534" cy="209" r="2.7"/>
+  <g class="fx embedRun">
+    <path class="rim" d="M534 209C650 209 734 202 883 202"/>
+    <path class="current" d="M534 209C650 209 734 202 883 202"/>
+    <path class="packet" pathLength="100" d="M534 209C650 209 734 202 883 202"/>
+    <circle class="live-port" cx="534" cy="209" r="3.8"/>
+  </g>
+</g>
+<g class="route violet back">
+  <path class="track" d="M883 220C734 220 650 220 534 220"/>
+  <circle class="port" cx="883" cy="220" r="2.7"/>
+  <g class="fx embedBack">
+    <path class="rim" d="M883 220C734 220 650 220 534 220"/>
+    <path class="current" d="M883 220C734 220 650 220 534 220"/>
+    <path class="packet" pathLength="100" d="M883 220C734 220 650 220 534 220"/>
+    <circle class="live-port" cx="883" cy="220" r="3.8"/>
+  </g>
+</g>
+<g class="route green">
+  <path class="track" d="M511 240C545 240 588 243 646 273"/>
+  <circle class="port" cx="511" cy="240" r="2.7"/>
+  <g class="fx localRun">
+    <path class="rim" d="M511 240C545 240 588 243 646 273"/>
+    <path class="current" d="M511 240C545 240 588 243 646 273"/>
+    <path class="packet" pathLength="100" d="M511 240C545 240 588 243 646 273"/>
+    <circle class="live-port" cx="511" cy="240" r="3.8"/>
+  </g>
+  <g class="fx outRun">
+    <path class="rim" d="M511 240C545 240 588 243 646 273"/>
+    <path class="current" d="M511 240C545 240 588 243 646 273"/>
+    <path class="packet" pathLength="100" d="M511 240C545 240 588 243 646 273"/>
+    <circle class="live-port" cx="511" cy="240" r="3.8"/>
+  </g>
+</g>
+<g class="route green back">
+  <path class="track" d="M674 273C625 246 584 227 538 227"/>
+  <circle class="port" cx="674" cy="273" r="2.7"/>
+  <g class="fx localBack">
+    <path class="rim" d="M674 273C625 246 584 227 538 227"/>
+    <path class="current" d="M674 273C625 246 584 227 538 227"/>
+    <path class="packet" pathLength="100" d="M674 273C625 246 584 227 538 227"/>
+    <circle class="live-port" cx="674" cy="273" r="3.8"/>
+  </g>
+  <g class="fx outBack">
+    <path class="rim" d="M674 273C625 246 584 227 538 227"/>
+    <path class="current" d="M674 273C625 246 584 227 538 227"/>
+    <path class="packet" pathLength="100" d="M674 273C625 246 584 227 538 227"/>
+    <circle class="live-port" cx="674" cy="273" r="3.8"/>
+  </g>
+</g>
+<g class="route green">
+  <path class="track" d="M534 302H592"/>
+  <circle class="port" cx="534" cy="302" r="2.7"/>
+  <g class="fx inRun">
+    <path class="rim" d="M534 302H592"/>
+    <path class="current" d="M534 302H592"/>
+    <path class="packet" pathLength="100" d="M534 302H592"/>
+    <circle class="live-port" cx="534" cy="302" r="3.8"/>
+  </g>
+</g>
+<g class="route green back">
+  <path class="track" d="M592 321H534"/>
+  <circle class="port" cx="592" cy="321" r="2.7"/>
+  <g class="fx inBack">
+    <path class="rim" d="M592 321H534"/>
+    <path class="current" d="M592 321H534"/>
+    <path class="packet" pathLength="100" d="M592 321H534"/>
+    <circle class="live-port" cx="592" cy="321" r="3.8"/>
+  </g>
+</g>
+<g class="route amber">
+  <path class="track" d="M807 302H883"/>
+  <circle class="port" cx="807" cy="302" r="2.7"/>
+  <g class="fx localRun">
+    <path class="rim" d="M807 302H883"/>
+    <path class="current" d="M807 302H883"/>
+    <path class="packet" pathLength="100" d="M807 302H883"/>
+    <circle class="live-port" cx="807" cy="302" r="3.8"/>
+  </g>
+  <g class="fx inRun">
+    <path class="rim" d="M807 302H883"/>
+    <path class="current" d="M807 302H883"/>
+    <path class="packet" pathLength="100" d="M807 302H883"/>
+    <circle class="live-port" cx="807" cy="302" r="3.8"/>
+  </g>
+</g>
+<g class="route amber back">
+  <path class="track" d="M883 322H807"/>
+  <circle class="port" cx="883" cy="322" r="2.7"/>
+  <g class="fx localBack">
+    <path class="rim" d="M883 322H807"/>
+    <path class="current" d="M883 322H807"/>
+    <path class="packet" pathLength="100" d="M883 322H807"/>
+    <circle class="live-port" cx="883" cy="322" r="3.8"/>
+  </g>
+  <g class="fx inBack">
+    <path class="rim" d="M883 322H807"/>
+    <path class="current" d="M883 322H807"/>
+    <path class="packet" pathLength="100" d="M883 322H807"/>
+    <circle class="live-port" cx="883" cy="322" r="3.8"/>
+  </g>
+</g>
+<g class="route green">
+  <path class="track" d="M674 338V350"/>
+  <circle class="port" cx="674" cy="338" r="2.7"/>
+  <g class="fx outRun">
+    <path class="rim" d="M674 338V350"/>
+    <path class="current" d="M674 338V350"/>
+    <path class="packet" pathLength="100" d="M674 338V350"/>
+    <circle class="live-port" cx="674" cy="338" r="3.8"/>
+  </g>
+</g>
+<g class="route green back">
+  <path class="track" d="M725 350V338"/>
+  <circle class="port" cx="725" cy="350" r="2.7"/>
+  <g class="fx outBack">
+    <path class="rim" d="M725 350V338"/>
+    <path class="current" d="M725 350V338"/>
+    <path class="packet" pathLength="100" d="M725 350V338"/>
+    <circle class="live-port" cx="725" cy="350" r="3.8"/>
+  </g>
+</g>
+<g class="route amber">
+  <path class="track" d="M807 373H883"/>
+  <circle class="port" cx="807" cy="373" r="2.7"/>
+  <g class="fx outRun">
+    <path class="rim" d="M807 373H883"/>
+    <path class="current" d="M807 373H883"/>
+    <path class="packet" pathLength="100" d="M807 373H883"/>
+    <circle class="live-port" cx="807" cy="373" r="3.8"/>
+  </g>
+</g>
+<g class="route amber back">
+  <path class="track" d="M883 392H807"/>
+  <circle class="port" cx="883" cy="392" r="2.7"/>
+  <g class="fx outBack">
+    <path class="rim" d="M883 392H807"/>
+    <path class="current" d="M883 392H807"/>
+    <path class="packet" pathLength="100" d="M883 392H807"/>
+    <circle class="live-port" cx="883" cy="392" r="3.8"/>
+  </g>
+</g>
+<g class="blue">
+  <rect x="48" y="164" width="199" height="62" rx="10" class="card"/>
+  <rect x="48" y="164" width="199" height="62" rx="10" class="card-focus fx local"/>
+  <rect x="60" y="181" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-clients" x="63.5" y="185" width="20" height="20" class="icon"/>
+  <text x="93" y="189" class="card-title">SPLA clients</text>
+  <text x="93" y="209" class="card-note">Web, Desktop, CLI</text>
+</g>
+<g class="blue">
+  <rect x="48" y="231" width="199" height="62" rx="10" class="card"/>
+  <rect x="48" y="231" width="199" height="62" rx="10" class="card-focus fx embed"/>
+  <rect x="60" y="248" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-code" x="63.5" y="252" width="20" height="20" class="icon"/>
+  <text x="93" y="256" class="card-title compact">.NET application</text>
+  <text x="93" y="276" class="card-note">Embedded runtime</text>
+</g>
+<g class="blue">
+  <rect x="48" y="306" width="199" height="62" rx="10" class="card"/>
+  <rect x="48" y="306" width="199" height="62" rx="10" class="card-focus fx inbound"/>
+  <rect x="60" y="323" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-agent" x="63.5" y="327" width="20" height="20" class="icon"/>
+  <text x="93" y="331" class="card-title">External agent</text>
+  <text x="93" y="351" class="card-note">For example, Codex</text>
+</g>
+<g class="green">
+  <rect x="333" y="181" width="197" height="62" rx="10" class="card"/>
+  <rect x="333" y="181" width="197" height="62" rx="10" class="card-focus fx local"/>
+  <rect x="333" y="181" width="197" height="62" rx="10" class="card-focus fx outbound"/>
+  <rect x="333" y="181" width="197" height="62" rx="10" class="card-focus fx embed"/>
+  <rect x="345" y="198" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-agent" x="348.5" y="202" width="20" height="20" class="icon"/>
+  <text x="378" y="206" class="card-title">Agent runtime</text>
+  <text x="378" y="226" class="card-note">SPLA.Runtime</text>
+</g>
+<g class="green">
+  <rect x="333" y="277" width="197" height="62" rx="10" class="card"/>
+  <rect x="333" y="277" width="197" height="62" rx="10" class="card-focus fx inbound"/>
+  <rect x="345" y="294" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-plug" x="348.5" y="298" width="20" height="20" class="icon"/>
+  <text x="378" y="302" class="card-title">MCP server</text>
+  <text x="378" y="322" class="card-note">Accepts tool calls</text>
+</g>
+<g class="green">
+  <rect x="333" y="354" width="197" height="49" rx="10" class="card"/>
+
+  <rect x="345" y="364.5" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-project" x="348.5" y="368.5" width="20" height="20" class="icon"/>
+  <text x="378" y="384.5" class="card-title">.spla project</text>
+
+</g>
+<g class="green">
+  <rect x="597" y="277" width="206" height="62" rx="10" class="card"/>
+  <rect x="597" y="277" width="206" height="62" rx="10" class="card-focus fx localRun"/>
+  <rect x="597" y="277" width="206" height="62" rx="10" class="card-focus fx localBack"/>
+  <rect x="597" y="277" width="206" height="62" rx="10" class="card-focus fx inbound"/>
+  <rect x="597" y="277" width="206" height="62" rx="10" class="card-focus fx outbound"/>
+  <rect x="609" y="294" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-tools" x="612.5" y="298" width="20" height="20" class="icon"/>
+  <text x="642" y="302" class="card-title">Tools</text>
+  <text x="642" y="322" class="card-note">Built-in and plugins</text>
+</g>
+<g class="green">
+  <rect x="597" y="354" width="206" height="49" rx="10" class="card"/>
+  <rect x="597" y="354" width="206" height="49" rx="10" class="card-focus fx outbound"/>
+  <rect x="609" y="364.5" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-plug" x="612.5" y="368.5" width="20" height="20" class="icon"/>
+  <text x="642" y="384.5" class="card-title">MCP client</text>
+
+</g>
+<g class="violet">
+  <rect x="888" y="140" width="223" height="43" rx="9" class="card"/>
+  <rect x="888" y="140" width="223" height="43" rx="9" class="card-focus fx ask"/>
+  <rect x="900" y="148" width="27" height="27" rx="7" class="icon-chip"/>
+  <use href="#icon-clients" x="903.5" y="151.5" width="20" height="20" class="icon"/>
+  <text x="933" y="158" class="card-title compact">Local LLM</text>
+  <text x="933" y="175" class="card-note">For example, LM Studio</text>
+</g>
+<g class="violet">
+  <rect x="888" y="191" width="223" height="43" rx="9" class="card"/>
+  <rect x="888" y="191" width="223" height="43" rx="9" class="card-focus fx embed"/>
+  <rect x="900" y="199" width="27" height="27" rx="7" class="icon-chip"/>
+  <use href="#icon-cloud" x="903.5" y="202.5" width="20" height="20" class="icon"/>
+  <text x="933" y="209" class="card-title compact">Cloud LLM</text>
+  <text x="933" y="226" class="card-note">For example, OpenRouter</text>
+</g>
+<g class="amber">
+  <rect x="888" y="292" width="223" height="52" rx="10" class="card"/>
+  <rect x="888" y="292" width="223" height="52" rx="10" class="card-focus fx localRun"/>
+  <rect x="888" y="292" width="223" height="52" rx="10" class="card-focus fx inRun"/>
+  <rect x="900" y="304" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-data" x="903.5" y="308" width="20" height="20" class="icon"/>
+  <text x="933" y="313" class="card-title">Work resources</text>
+  <text x="933" y="333" class="card-note">Files, DBs, .NET projects</text>
+</g>
+<g class="amber">
+  <rect x="888" y="354" width="223" height="49" rx="10" class="card"/>
+  <rect x="888" y="354" width="223" height="49" rx="10" class="card-focus fx outbound"/>
+  <rect x="900" y="364.5" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-plug" x="903.5" y="368.5" width="20" height="20" class="icon"/>
+  <text x="933" y="384.5" class="card-title compact">External MCP server</text>
+
+</g>
+<text x="565" y="151" class="wire-label" style="fill:#573782">Request to selected LLM</text>
+<path d="M32 436H1128" stroke="#bdcfc7"/>
+<path d="M879 461h22" stroke="#2b78ba" stroke-width="2.4" stroke-linecap="round"/>
+<text x="910" y="466" class="wire-label">Call</text>
+<path d="M982 461h22" stroke="#27856b" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 4"/>
+<text x="1013" y="466" class="wire-label">Result</text>
+<g class="fx overview rest">
+  <text x="32" y="463" class="caption-title">Overview</text>
+  <text x="32" y="488" class="caption">The runtime calls the configured model. Tools work with resources and services.</text>
+</g>
+<g class="fx local">
+  <text x="32" y="463" class="caption-title">SPLA tools</text>
+  <text x="32" y="488" class="caption">The model selects a tool. The runtime executes the call and returns the result to the client.</text>
+</g>
+<g class="fx inbound">
+  <text x="32" y="463" class="caption-title">Inbound MCP</text>
+  <text x="32" y="488" class="caption">An external agent calls SPLA tools through its MCP server.</text>
+</g>
+<g class="fx outbound">
+  <text x="32" y="463" class="caption-title">Outbound MCP</text>
+  <text x="32" y="488" class="caption">The SPLA agent calls a tool on an external server through its MCP client.</text>
+</g>
+<g class="fx embed">
+  <text x="32" y="463" class="caption-title">Embedding in .NET</text>
+  <text x="32" y="488" class="caption">A .NET app embeds SPLA.Runtime. In this example, the runtime calls a cloud LLM.</text>
+</g>
+</svg>

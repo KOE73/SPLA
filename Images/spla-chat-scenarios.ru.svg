@@ -1,0 +1,321 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 573" width="1160" height="573" lang="ru" xml:lang="ru" role="img" aria-labelledby="title desc">
+  <title id="title">Сценарии работы с чатами</title>
+  <desc id="desc">Главный чат делегирует сборку и тесты двум подчатам. Самостоятельные чаты обмениваются сообщениями со своими ролями и моделями. Пакетный запуск открывает по чату на каждую комбинацию задания и модели.</desc>
+  <defs>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#a4b8b8" opacity=".4"/>
+    </pattern>
+    <marker id="idle-blue" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="8" markerHeight="9" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#79a0bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="live-blue" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="10" markerHeight="11" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#2b78ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="idle-green" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="8" markerHeight="9" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#76a995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="live-green" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="10" markerHeight="11" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#27856b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="idle-amber" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="8" markerHeight="9" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#ba9a66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="live-amber" markerUnits="userSpaceOnUse" viewBox="0 0 11 12" markerWidth="10" markerHeight="11" refX="9.5" refY="6" orient="auto">
+      <path d="M2 1.5 8.5 6 2 10.5" fill="none" stroke="#ae742b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <symbol id="icon-chat" viewBox="0 0 24 24"><path d="M4 5h16v12h-9l-5 3v-3H4zM8 9h8m-8 4h5"/></symbol>
+    <symbol id="icon-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></symbol>
+    <symbol id="icon-split" viewBox="0 0 24 24"><path d="M6 19V5m0 7h7a4 4 0 0 0 4-4V5M6 12h7a4 4 0 0 1 4 4v3m-3-11 3-3 3 3m-6 8 3 3 3-3"/></symbol>
+    <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M11 4v16"/></symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  </defs>
+  <style>
+    text { font-family: system-ui, "Segoe UI", sans-serif; fill: #203b41; }
+    .heading { font-size: 32px; font-weight: 730; }
+    .subtitle, .caption { font-size: 17px; fill: #446069; }
+    .zone-title { font-size: 20px; font-weight: 730; fill: var(--ink); }
+    .zone-note { font-size: 13.5px; fill: var(--ink); }
+    .card-title { font-size: 18.5px; font-weight: 680; }
+    .card-note, .wire-label { font-size: 14px; fill: #446069; }
+    .caption-title { font-size: 19px; font-weight: 720; }
+    .wire-label { font-weight: 630; }
+    .zone { fill: var(--fill); stroke: var(--border); stroke-width: 1.5; }
+    .zone-head, .icon-chip { fill: var(--head); }
+    .zone-rule { stroke: var(--border); }
+    .icon { fill: none; stroke: var(--ink); stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+    .card { fill: #fff; stroke: var(--border); stroke-width: 1.4; }
+    .card-focus { fill: var(--head); stroke: var(--accent); stroke-width: 2.5; }
+    .track, .rim, .current, .packet { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .track { stroke: var(--line); stroke-width: 1.8; }
+    .rim { stroke: #fff; stroke-width: 6.5; }
+    .current { stroke: var(--accent); stroke-width: 3; }
+    .back .track, .back .current { stroke-dasharray: 4 5; }
+    .port { fill: #fff; stroke: var(--line); stroke-width: 1.4; }
+    .live-port { fill: var(--accent); stroke: #fff; stroke-width: 1.4; }
+    .packet { stroke: #fcffff; stroke-width: 1.5; stroke-dasharray: 6 94; animation: travel 1.55s linear infinite; }
+    @keyframes travel { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+    .fx { opacity: 0; animation-duration: 36s; animation-timing-function: linear; animation-iteration-count: infinite; }
+    .rest { opacity: 1; }
+    .blue { --ink: #255e89; --line: #79a0bd; --border: #abc7dd; --fill: #eaf3fa; --head: #daeaf6; --accent: #2b78ba; }
+    .blue .track { marker-end: url(#idle-blue); }
+    .blue .current { marker-end: url(#live-blue); }
+    .green { --ink: #246b56; --line: #76a995; --border: #a7cbbd; --fill: #eaf5ef; --head: #dceee4; --accent: #27856b; }
+    .green .track { marker-end: url(#idle-green); }
+    .green .current { marker-end: url(#live-green); }
+    .amber { --ink: #82551d; --line: #ba9a66; --border: #d8c4a0; --fill: #fbf4e8; --head: #f6e9d2; --accent: #ae742b; }
+    .amber .track { marker-end: url(#idle-amber); }
+    .amber .current { marker-end: url(#live-amber); }
+    .overview { animation-name: overview; }
+    @keyframes overview { 0% { opacity: 1; } 7.83333% { opacity: 1; } 8.33333% { opacity: 0; } 100% { opacity: 0; } }
+    .delegation { animation-name: delegation; }
+    @keyframes delegation { 0% { opacity: 0; } 7.83333% { opacity: 0; } 8.33333% { opacity: 1; } 38.38889% { opacity: 1; } 38.88889% { opacity: 0; } 100% { opacity: 0; } }
+    .correspond { animation-name: correspond; }
+    @keyframes correspond { 0% { opacity: 0; } 38.38889% { opacity: 0; } 38.88889% { opacity: 1; } 68.94444% { opacity: 1; } 69.44444% { opacity: 0; } 100% { opacity: 0; } }
+    .matrix { animation-name: matrix; }
+    @keyframes matrix { 0% { opacity: 0; } 68.94444% { opacity: 0; } 69.44444% { opacity: 1; } 99.5% { opacity: 1; } 100% { opacity: 1; } }
+    .assign { animation-name: assign; }
+    @keyframes assign { 0% { opacity: 0; } 7.83333% { opacity: 0; } 8.33333% { opacity: 1; } 24.5% { opacity: 1; } 25% { opacity: 0; } 100% { opacity: 0; } }
+    .report { animation-name: report; }
+    @keyframes report { 0% { opacity: 0; } 24.5% { opacity: 0; } 25% { opacity: 1; } 38.38889% { opacity: 1; } 38.88889% { opacity: 0; } 100% { opacity: 0; } }
+    .question { animation-name: question; }
+    @keyframes question { 0% { opacity: 0; } 38.38889% { opacity: 0; } 38.88889% { opacity: 1; } 52.27778% { opacity: 1; } 52.77778% { opacity: 0; } 100% { opacity: 0; } }
+    .reply { animation-name: reply; }
+    @keyframes reply { 0% { opacity: 0; } 52.27778% { opacity: 0; } 52.77778% { opacity: 1; } 68.94444% { opacity: 1; } 69.44444% { opacity: 0; } 100% { opacity: 0; } }
+    .matrixInput { animation-name: matrixInput; }
+    @keyframes matrixInput { 0% { opacity: 0; } 68.94444% { opacity: 0; } 69.44444% { opacity: 1; } 80.05556% { opacity: 1; } 80.55556% { opacity: 0; } 100% { opacity: 0; } }
+    .one { animation-name: one; }
+    @keyframes one { 0% { opacity: 0; } 77.27778% { opacity: 0; } 77.77778% { opacity: 1; } 85.61111% { opacity: 1; } 86.11111% { opacity: 0; } 100% { opacity: 0; } }
+    .two { animation-name: two; }
+    @keyframes two { 0% { opacity: 0; } 80.05556% { opacity: 0; } 80.55556% { opacity: 1; } 88.38889% { opacity: 1; } 88.88889% { opacity: 0; } 100% { opacity: 0; } }
+    .three { animation-name: three; }
+    @keyframes three { 0% { opacity: 0; } 82.83333% { opacity: 0; } 83.33333% { opacity: 1; } 91.16667% { opacity: 1; } 91.66667% { opacity: 0; } 100% { opacity: 0; } }
+    .four { animation-name: four; }
+    @keyframes four { 0% { opacity: 0; } 85.61111% { opacity: 0; } 86.11111% { opacity: 1; } 93.94444% { opacity: 1; } 94.44444% { opacity: 0; } 100% { opacity: 0; } }
+    .matrixOutput { animation-name: matrixOutput; }
+    @keyframes matrixOutput { 0% { opacity: 0; } 91.16667% { opacity: 0; } 91.66667% { opacity: 1; } 99.5% { opacity: 1; } 100% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .fx, .packet { animation: none; } }
+  </style>
+  <rect width="1160" height="573" rx="18" fill="#f6faf8"/>
+  <rect x="1" y="1" width="1158" height="571" rx="17" fill="url(#dots)" stroke="#cadbd3"/>
+  <text x="32" y="49" class="heading">Сценарии работы с чатами</text>
+  <text x="32" y="76" class="subtitle">Подчаты, переписка между ролями и пакетный запуск</text>
+<g class="blue">
+<rect x="30" y="101" width="1100" height="143" rx="13" class="zone"/>
+<path d="M46 115V230" stroke="var(--line)" stroke-linecap="round" stroke-width="3"/>
+<use href="#icon-split" x="61" y="117" width="20" height="20" class="icon"/>
+<text x="88" y="133" class="zone-title">Делегирование</text>
+<text x="61" y="157" class="zone-note">Родительский чат и подчаты</text>
+</g>
+<g class="route blue">
+  <path class="track" d="M502 157C597 157 626 131 758 131"/>
+  <circle class="port" cx="502" cy="157" r="2.7"/>
+  <g class="fx assign">
+    <path class="rim" d="M502 157C597 157 626 131 758 131"/>
+    <path class="current" d="M502 157C597 157 626 131 758 131"/>
+    <path class="packet" pathLength="100" d="M502 157C597 157 626 131 758 131"/>
+    <circle class="live-port" cx="502" cy="157" r="3.8"/>
+  </g>
+</g>
+<g class="route blue back">
+  <path class="track" d="M758 148C626 148 598 172 502 172"/>
+  <circle class="port" cx="758" cy="148" r="2.7"/>
+  <g class="fx report">
+    <path class="rim" d="M758 148C626 148 598 172 502 172"/>
+    <path class="current" d="M758 148C626 148 598 172 502 172"/>
+    <path class="packet" pathLength="100" d="M758 148C626 148 598 172 502 172"/>
+    <circle class="live-port" cx="758" cy="148" r="3.8"/>
+  </g>
+</g>
+<g class="route blue">
+  <path class="track" d="M502 182C598 182 626 199 758 199"/>
+  <circle class="port" cx="502" cy="182" r="2.7"/>
+  <g class="fx assign">
+    <path class="rim" d="M502 182C598 182 626 199 758 199"/>
+    <path class="current" d="M502 182C598 182 626 199 758 199"/>
+    <path class="packet" pathLength="100" d="M502 182C598 182 626 199 758 199"/>
+    <circle class="live-port" cx="502" cy="182" r="3.8"/>
+  </g>
+</g>
+<g class="route blue back">
+  <path class="track" d="M758 216C626 216 597 196 502 196"/>
+  <circle class="port" cx="758" cy="216" r="2.7"/>
+  <g class="fx report">
+    <path class="rim" d="M758 216C626 216 597 196 502 196"/>
+    <path class="current" d="M758 216C626 216 597 196 502 196"/>
+    <path class="packet" pathLength="100" d="M758 216C626 216 597 196 502 196"/>
+    <circle class="live-port" cx="758" cy="216" r="3.8"/>
+  </g>
+</g>
+<g class="blue">
+  <rect x="274" y="144" width="224" height="62" rx="10" class="card"/>
+  <rect x="274" y="144" width="224" height="62" rx="10" class="card-focus fx delegation"/>
+  <rect x="286" y="161" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-chat" x="289.5" y="165" width="20" height="20" class="icon"/>
+  <text x="319" y="169" class="card-title">Главный чат</text>
+  <text x="319" y="189" class="card-note">Координатор</text>
+</g>
+<g class="blue">
+  <rect x="763" y="111" width="344" height="58" rx="10" class="card"/>
+  <rect x="763" y="111" width="344" height="58" rx="10" class="card-focus fx delegation"/>
+  <rect x="775" y="126" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-code" x="778.5" y="130" width="20" height="20" class="icon"/>
+  <text x="808" y="136" class="card-title">Подчат builder</text>
+  <text x="808" y="156" class="card-note">Модель A · сборка</text>
+</g>
+<g class="blue">
+  <rect x="763" y="180" width="344" height="56" rx="10" class="card"/>
+  <rect x="763" y="180" width="344" height="56" rx="10" class="card-focus fx delegation"/>
+  <rect x="775" y="194" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-list" x="778.5" y="198" width="20" height="20" class="icon"/>
+  <text x="808" y="205" class="card-title">Подчат tester</text>
+  <text x="808" y="225" class="card-note">Модель B · тесты</text>
+</g>
+<text x="619" y="178" class="wire-label">Задания и результаты</text>
+<g class="green">
+<rect x="30" y="255" width="1100" height="95" rx="13" class="zone"/>
+<path d="M46 269V336" stroke="var(--line)" stroke-linecap="round" stroke-width="3"/>
+<use href="#icon-chat" x="61" y="271" width="20" height="20" class="icon"/>
+<text x="88" y="287" class="zone-title">Переписка</text>
+<text x="61" y="311" class="zone-note">Самостоятельные чаты</text>
+</g>
+<g class="route green">
+  <path class="track" d="M518 289C629 268 684 268 791 289"/>
+  <circle class="port" cx="518" cy="289" r="2.7"/>
+  <g class="fx question">
+    <path class="rim" d="M518 289C629 268 684 268 791 289"/>
+    <path class="current" d="M518 289C629 268 684 268 791 289"/>
+    <path class="packet" pathLength="100" d="M518 289C629 268 684 268 791 289"/>
+    <circle class="live-port" cx="518" cy="289" r="3.8"/>
+  </g>
+</g>
+<g class="route green back">
+  <path class="track" d="M791 316C684 337 629 337 518 316"/>
+  <circle class="port" cx="791" cy="316" r="2.7"/>
+  <g class="fx reply">
+    <path class="rim" d="M791 316C684 337 629 337 518 316"/>
+    <path class="current" d="M791 316C684 337 629 337 518 316"/>
+    <path class="packet" pathLength="100" d="M791 316C684 337 629 337 518 316"/>
+    <circle class="live-port" cx="791" cy="316" r="3.8"/>
+  </g>
+</g>
+<g class="green">
+  <rect x="274" y="272" width="240" height="62" rx="10" class="card"/>
+  <rect x="274" y="272" width="240" height="62" rx="10" class="card-focus fx correspond"/>
+  <rect x="286" y="289" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-chat" x="289.5" y="293" width="20" height="20" class="icon"/>
+  <text x="319" y="297" class="card-title">Планировщик</text>
+  <text x="319" y="317" class="card-note">Модель A · своя история</text>
+</g>
+<g class="green">
+  <rect x="795" y="272" width="312" height="62" rx="10" class="card"/>
+  <rect x="795" y="272" width="312" height="62" rx="10" class="card-focus fx correspond"/>
+  <rect x="807" y="289" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-chat" x="810.5" y="293" width="20" height="20" class="icon"/>
+  <text x="840" y="297" class="card-title">Разработчик</text>
+  <text x="840" y="317" class="card-note">Модель B · своя история</text>
+</g>
+<text x="626" y="301" class="wire-label">Вопрос и ответ</text>
+<g class="amber">
+<rect x="30" y="361" width="1100" height="132" rx="13" class="zone"/>
+<path d="M46 375V479" stroke="var(--line)" stroke-linecap="round" stroke-width="3"/>
+<use href="#icon-grid" x="61" y="377" width="20" height="20" class="icon"/>
+<text x="88" y="393" class="zone-title">Пакетный запуск</text>
+<text x="61" y="417" class="zone-note">spla chat run</text>
+</g>
+<g class="route amber">
+  <path class="track" d="M450 429C471 429 474 410 496 410"/>
+  <circle class="port" cx="450" cy="429" r="2.7"/>
+  <g class="fx matrixInput">
+    <path class="rim" d="M450 429C471 429 474 410 496 410"/>
+    <path class="current" d="M450 429C471 429 474 410 496 410"/>
+    <path class="packet" pathLength="100" d="M450 429C471 429 474 410 496 410"/>
+    <circle class="live-port" cx="450" cy="429" r="3.8"/>
+  </g>
+</g>
+<g class="route amber">
+  <path class="track" d="M450 433C470 433 475 452 496 452"/>
+  <circle class="port" cx="450" cy="433" r="2.7"/>
+  <g class="fx matrixInput">
+    <path class="rim" d="M450 433C470 433 475 452 496 452"/>
+    <path class="current" d="M450 433C470 433 475 452 496 452"/>
+    <path class="packet" pathLength="100" d="M450 433C470 433 475 452 496 452"/>
+    <circle class="live-port" cx="450" cy="433" r="3.8"/>
+  </g>
+</g>
+<g class="route amber back">
+  <path class="track" d="M885 429H914"/>
+  <circle class="port" cx="885" cy="429" r="2.7"/>
+  <g class="fx matrixOutput">
+    <path class="rim" d="M885 429H914"/>
+    <path class="current" d="M885 429H914"/>
+    <path class="packet" pathLength="100" d="M885 429H914"/>
+    <circle class="live-port" cx="885" cy="429" r="3.8"/>
+  </g>
+</g>
+<path d="M870 410C888 410 873 429 885 429C873 429 888 452 870 452" fill="none" stroke="#ba9a66" stroke-width="1.6" stroke-linecap="round"/>
+<g class="amber">
+  <rect x="274" y="398" width="172" height="62" rx="10" class="card"/>
+  <rect x="274" y="398" width="172" height="62" rx="10" class="card-focus fx matrixInput"/>
+  <rect x="286" y="415" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-list" x="289.5" y="419" width="20" height="20" class="icon"/>
+  <text x="319" y="423" class="card-title">2 задания</text>
+  <text x="319" y="443" class="card-note">+ 2 модели</text>
+</g>
+<g class="amber">
+  <rect x="918" y="398" width="189" height="62" rx="10" class="card"/>
+  <rect x="918" y="398" width="189" height="62" rx="10" class="card-focus fx matrixOutput"/>
+  <rect x="930" y="415" width="27" height="28" rx="7" class="icon-chip"/>
+  <use href="#icon-list" x="933.5" y="419" width="20" height="20" class="icon"/>
+  <text x="963" y="423" class="card-title">4 результата</text>
+  <text x="963" y="443" class="card-note">По одному на чат</text>
+</g>
+<text x="631" y="387" class="wire-label">Модель A</text>
+<text x="768" y="387" class="wire-label">Модель B</text>
+<text x="513" y="416" class="wire-label">Задание 1</text>
+<text x="513" y="458" class="wire-label">Задание 2</text>
+<g class="amber">
+  <rect x="615" y="393" width="111" height="35" rx="10" class="card"/>
+  <rect x="615" y="393" width="111" height="35" rx="10" class="card-focus fx one"/>
+
+  <text x="628" y="416.5" class="card-title">Чат 1</text>
+
+</g>
+<g class="amber">
+  <rect x="752" y="393" width="111" height="35" rx="10" class="card"/>
+  <rect x="752" y="393" width="111" height="35" rx="10" class="card-focus fx two"/>
+
+  <text x="765" y="416.5" class="card-title">Чат 2</text>
+
+</g>
+<g class="amber">
+  <rect x="615" y="435" width="111" height="35" rx="10" class="card"/>
+  <rect x="615" y="435" width="111" height="35" rx="10" class="card-focus fx three"/>
+
+  <text x="628" y="458.5" class="card-title">Чат 3</text>
+
+</g>
+<g class="amber">
+  <rect x="752" y="435" width="111" height="35" rx="10" class="card"/>
+  <rect x="752" y="435" width="111" height="35" rx="10" class="card-focus fx four"/>
+
+  <text x="765" y="458.5" class="card-title">Чат 4</text>
+
+</g>
+<path d="M32 509H1128" stroke="#bdcfc7"/>
+<g class="fx overview rest">
+  <text x="32" y="534" class="caption-title">Один проект, несколько чатов</text>
+  <text x="32" y="559" class="caption">У чата могут быть своя роль, модель и история.</text>
+</g>
+<g class="fx delegation">
+  <text x="32" y="534" class="caption-title">Подзадачи в собственных ролях</text>
+  <text x="32" y="559" class="caption">Координатор отправляет задания. Подчаты возвращают итоги сборки и тестов.</text>
+</g>
+<g class="fx correspond">
+  <text x="32" y="534" class="caption-title">Диалог между чатами</text>
+  <text x="32" y="559" class="caption">Планировщик задаёт вопрос. Разработчик отвечает из своего чата.</text>
+</g>
+<g class="fx matrix">
+  <text x="32" y="534" class="caption-title">Матрица заданий и моделей</text>
+  <text x="32" y="559" class="caption">Каждая пара «задание × модель» запускается в отдельном чате.</text>
+</g>
+</svg>
