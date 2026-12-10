@@ -101,6 +101,30 @@ public sealed class ArgumentCoercionStageTests
         Assert.Equal("""{"name":"mark","cx":290}""", tool.ReceivedArguments);
     }
 
+    [Fact]
+    public void Duplicate_top_level_keys_without_coercion_return_input_unchanged()
+    {
+        const string argumentsJson = """{"name":"mark","inside":[1],"inside":[2]}""";
+
+        var (coercedJson, coercedFields) = ArgumentCoercionStage.Coerce(argumentsJson, Schema);
+
+        Assert.Same(argumentsJson, coercedJson);
+        Assert.Empty(coercedFields);
+    }
+
+    [Fact]
+    public void Duplicate_top_level_keys_with_coercible_field_use_last_value()
+    {
+        const string argumentsJson = """{"name":"mark","cx":"290","inside":[1],"inside":[2]}""";
+
+        var (coercedJson, coercedFields) = ArgumentCoercionStage.Coerce(argumentsJson, Schema);
+        var parsed = JsonNode.Parse(coercedJson)!.AsObject();
+
+        Assert.Equal(["cx"], coercedFields);
+        Assert.Equal(290, parsed["cx"]!.GetValue<double>());
+        Assert.Equal("[2]", parsed["inside"]!.ToJsonString());
+    }
+
     private sealed class RecordingTool : IMcpTool
     {
         public string Name => "test_record_arguments";

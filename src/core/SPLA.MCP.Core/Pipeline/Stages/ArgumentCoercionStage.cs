@@ -44,36 +44,45 @@ public sealed class ArgumentCoercionStage(ILogger? logger) : IToolMiddleware
         if (parameterSchema is null || !HasTopLevelString(argumentsJson))
             return (argumentsJson, []);
 
-        JsonObject? arguments;
+        JsonObject arguments;
         JsonElement properties;
+        List<string> coercedFields = [];
         try
         {
-            arguments = JsonNode.Parse(argumentsJson) as JsonObject;
+            using var document = JsonDocument.Parse(argumentsJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return (argumentsJson, []);
+
             var schema = JsonSerializer.SerializeToElement(parameterSchema);
-            if (arguments is null || schema.ValueKind != JsonValueKind.Object ||
+            if (schema.ValueKind != JsonValueKind.Object ||
                 !schema.TryGetProperty("properties", out properties) || properties.ValueKind != JsonValueKind.Object)
                 return (argumentsJson, []);
+
+            // JsonObject throws ArgumentException during lazy dictionary initialization when an LLM
+            // emits duplicate JSON keys; build via JsonDocument with last-wins semantics instead.
+            arguments = new JsonObject();
+            foreach (var prop in document.RootElement.EnumerateObject())
+                arguments[prop.Name] = JsonNode.Parse(prop.Value.GetRawText());
+
+            foreach (var (fieldName, fieldValue) in arguments.ToList())
+            {
+                if (fieldValue is not JsonValue value || !value.TryGetValue<string>(out var text) ||
+                    !properties.TryGetProperty(fieldName, out var fieldSchema))
+                    continue;
+
+                if (CoerceText(text, DeclaredTypes(fieldSchema)) is { } coercedValue)
+                {
+                    arguments[fieldName] = coercedValue;
+                    coercedFields.Add(fieldName);
+                }
+            }
+
+            return coercedFields.Count > 0 ? (arguments.ToJsonString(), coercedFields) : (argumentsJson, []);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
             return (argumentsJson, []);
         }
-
-        List<string> coercedFields = [];
-        foreach (var (fieldName, fieldValue) in arguments.ToList())
-        {
-            if (fieldValue is not JsonValue value || !value.TryGetValue<string>(out var text) ||
-                !properties.TryGetProperty(fieldName, out var fieldSchema))
-                continue;
-
-            if (CoerceText(text, DeclaredTypes(fieldSchema)) is { } coercedValue)
-            {
-                arguments[fieldName] = coercedValue;
-                coercedFields.Add(fieldName);
-            }
-        }
-
-        return coercedFields.Count > 0 ? (arguments.ToJsonString(), coercedFields) : (argumentsJson, []);
     }
 
     private static bool HasTopLevelString(string argumentsJson)
