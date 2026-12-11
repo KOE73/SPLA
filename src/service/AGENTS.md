@@ -1,11 +1,20 @@
-# src/service — service core & wire protocol
+# src/service — service core, wire protocol & MCP transport
 
-`SPLA.Service` (WebSocket host, per-project/per-chat runtimes, message handlers) and
-`SPLA.Service.Contracts` (the wire protocol: `MessageTypes`, payloads). Read the root `AGENTS.md`
-first, and `agents/protocol.md` before touching any message type.
+`SPLA.Service` (WebSocket host, per-project/per-chat runtimes, message handlers),
+`SPLA.Service.Contracts` (the wire protocol: `MessageTypes`, payloads), `SPLA.Mcp` (lightweight
+stdio + Streamable HTTP MCP server over `IToolHost`), and `SPLA.Mcp.Client` (external MCP
+consumer). Read the root `AGENTS.md` first, and `agents/protocol.md` before touching any message
+type.
 
 ## Invariants
 
+- **Keep `SPLA.Mcp` dependency-light (BCL + `SPLA.Domain` only).** Do not reference
+  `Microsoft.AspNetCore.App`, `SPLA.Runtime`, or `SPLA.Service` from `SPLA.Mcp`. Streamable HTTP
+  `POST /mcp` framing (`McpHttpHandler`) and the pure-BCL loopback listener (`McpHttpServer`) live
+  in `SPLA.Mcp` so external hosts can expose `IToolHost` without pulling ASP.NET Core;
+  `SPLA.Service` (`SplaServiceHost.HandleMcpAsync`, `RegistryEndpoints.HandleHubMcpAsync`) delegates
+  its `/mcp` and `/hub/mcp` framing to `McpHttpHandler` rather than duplicating `PendingLineReader`
+  / `CapturingWriter` / `SseWriter`. See `docs/adr/ADR_20261211_service_mcp-http-transport.md`.
 - **A new message type is a new handler, never an edit to `ClientConnection`.** Dispatch is a
   registry (`Protocol/MessageRouter.cs`) of per-module `IMessageHandler`s (Project, Chat,
   Correlation, Connection, Settings, Workspace) acting through the `IClientSession` facade +

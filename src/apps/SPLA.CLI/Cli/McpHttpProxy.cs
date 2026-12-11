@@ -132,9 +132,9 @@ public sealed class McpHttpProxy
                 return;
             }
 
-            // 204: the request was a notification (no id) — /mcp answers it with no content, and a
+            // 202/204: the request was a notification (no id) — /mcp answers it with no content, and a
             // notification gets no reply on stdio either, so there is nothing to write.
-            if (response.StatusCode == HttpStatusCode.NoContent) return;
+            if (response.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.Accepted) return;
 
             response.EnsureSuccessStatusCode();
             var body = await response.Content.ReadAsStringAsync(ct);

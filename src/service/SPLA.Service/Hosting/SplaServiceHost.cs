@@ -737,34 +737,21 @@ public sealed class SplaServiceHost
     /// <summary>One JSON-RPC request over HTTP, in one of two shapes depending on what the client
     /// asked for:
     /// <list type="bullet">
-    /// <item><b>Plain</b> (no <c>Accept: text/event-stream</c>) — one request, one response, same as
-    /// before: a call that opts into progress (<c>_meta.progressToken</c>) still runs to completion,
-    /// its progress frames simply have nowhere to go and are dropped.</item>
+    /// <item><b>Plain</b> (no <c>Accept: text/event-stream</c>) — one request, one response: a call
+    /// that opts into progress (<c>_meta.progressToken</c>) still runs to completion, its progress
+    /// frames simply have nowhere to go and are dropped. Notifications receive <c>202 Accepted</c>.</item>
     /// <item><b>SSE</b> (<c>Accept: text/event-stream</c>, MCP's "streamable HTTP" transport) — the
     /// connection stays open and every frame <c>McpStdioServer</c> writes, progress notifications
-    /// included, is pushed as its own <c>data:</c> event the moment it is produced. This is the network
-    /// equivalent of stdio: the same live ticks a stdio client gets down the pipe while a slow call
-    /// (<c>ssh_run</c>, a long <c>agent_spawn</c>) is still running.</item>
+    /// included, is pushed as its own <c>data:</c> event the moment it is produced.</item>
     /// </list>
     /// <para><c>?project=</c> picks the runtime the same way <c>/chat-image</c> does; omitted defaults
     /// to this host's default project.</para>
-    /// <para><b>Why not a plain <see cref="StringReader"/>.</b> The first cut fed the request line
-    /// through one and let it hit EOF on the very next read — which is exactly the signal
-    /// <c>McpStdioServer.RunAsync</c> treats as "the pipe closed", so it cancelled every call still
-    /// in flight before returning. That is invisible for an instant call like <c>tools/list</c> but
-    /// silently killed anything doing real I/O — <c>ssh_run</c> connecting to a host, mid-TCP-handshake,
-    /// came back as an empty response because the cancellation raced its own completion and won.
-    /// <see cref="McpHttpFraming.PendingLineReader"/> holds EOF back until the call is actually done (signalled by
-    /// either writer below), so the call's own cancellation token is never touched before it is done
-    /// with it.</para>
     /// <para><b>Why this holds the lease.</b> This path never touches <see cref="ConnectionHub"/> (it
     /// is one request/response, not a socket) and registers no <see cref="TurnRegistry"/> entry of its
     /// own — so without an explicit hold, <see cref="InstanceLease.WatchAsync"/> sees zero clients,
     /// zero holders and an <c>Idle</c> state and is free to evict mid-call, including partway through
     /// an hour-long tool call still streaming over SSE. <c>lease.Hold()</c> for the whole method body
-    /// (a <c>using</c>, so every return path and every exception releases it, including
-    /// <see cref="HttpContext.RequestAborted"/> unwinding through <c>await running</c>) is what makes
-    /// an MCP call as eviction-safe as a turn started from <c>/ws</c>.</para></summary>
+    /// makes an MCP call as eviction-safe as a turn started from <c>/ws</c>.</para></summary>
     private static async Task<IResult> HandleMcpAsync(HttpContext ctx, AgentRuntimeRegistry registry, InstanceLease lease)
     {
         using var hold = lease.Hold();
@@ -774,28 +761,20 @@ public sealed class SplaServiceHost
         {
             line = await bodyReader.ReadToEndAsync(ctx.RequestAborted);
         }
-        if (string.IsNullOrWhiteSpace(line)) return Results.BadRequest();
 
-        System.Text.Json.Nodes.JsonNode? request;
-        try { request = System.Text.Json.Nodes.JsonNode.Parse(line); }
-        catch (System.Text.Json.JsonException) { return Results.BadRequest(); }
-
-        // A notification (e.g. notifications/initialized) has no id and gets no reply per JSON-RPC —
-        // waiting on a response line for one would hang until the client gives up.
-        var requestId = request?["id"];
-        var expectsReply = requestId is not null;
+        // Validate JSON-RPC payload before opening or touching the runtime, so probes like
+        // McpHttpProxy.SupportsMcpAsync (empty POST body) fail fast with 400 without side effects.
+        if (!SPLA.Mcp.McpHttpHandler.TryParseRequest(line, out _, out _, out _))
+            return Results.BadRequest();
 
         var project = ctx.Request.Query["project"].FirstOrDefault();
         var runtime = registry.Open(project).Runtime;
         var exposure = SPLA.MCP.Core.ToolExposure.Default;
 
         // Marks the instance active the moment the call arrives. Cheap insurance alongside the lease
-        // hold above: the hold keeps eviction off entirely, but touching activity too means
-        // registry.State() (used elsewhere — health, the hub's "3 windows" style summaries) doesn't
-        // report a project that is mid-MCP-call as flatly Idle.
+        // hold above so registry.State() doesn't report a project mid-MCP-call as flatly Idle.
         runtime.Turns.Touch();
 
-        var reader = new McpHttpFraming.PendingLineReader(line);
         var server = new SPLA.Mcp.McpStdioServer(
             runtime.McpHost,
             () => runtime.McpHost.GetToolDefinitionsFor(exposure),
@@ -803,108 +782,27 @@ public sealed class SplaServiceHost
             source: $"mcp-http {ctx.Connection.RemoteIpAddress}",
             project: (runtime.Settings.ProjectName, runtime.Settings.WorkspacePath));
 
-        var wantsSse = expectsReply &&
-            ctx.Request.Headers.Accept.Any(a => a?.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase) == true);
-
-        if (wantsSse)
-        {
-            // Headers first, then every frame as its own event as soon as it exists — nothing here
-            // buffers, which is the entire point over the plain-JSON path.
-            ctx.Response.ContentType = "text/event-stream";
-            ctx.Response.Headers.CacheControl = "no-cache";
-
-            var sse = new SseWriter(ctx.Response.Body, requestId, onFrame: () => runtime.Turns.Touch());
-            var runningSse = server.RunAsync(reader, sse, ctx.RequestAborted);
-
-            var finishedSse = await Task.WhenAny(sse.FinalResponseWritten, runningSse);
-            if (finishedSse != runningSse) await sse.FinalResponseWritten;
-
-            reader.SignalEof();
-            await runningSse;
-            return Results.Empty; // the response was already streamed directly to ctx.Response.Body
-        }
-
-        var writer = new McpHttpFraming.CapturingWriter(requestId);
-        var running = server.RunAsync(reader, writer, ctx.RequestAborted);
-
-        string? responseLine = null;
-        if (expectsReply)
-        {
-            var finished = await Task.WhenAny(writer.ResponseWritten, running);
-            if (finished == running)
+        var result = await SPLA.Mcp.McpHttpHandler.HandlePostAsync(
+            server,
+            line,
+            SPLA.Mcp.McpHttpHandler.AcceptsEventStreamAny(ctx.Request.Headers.Accept),
+            openEventStream: _ =>
             {
-                // The server's loop ended (client aborted, or an unexpected fault) before it ever
-                // wrote a reply — there is nothing to wait for any more.
-                await running; // surfaces the fault, if any, instead of swallowing it
-            }
-            else
-            {
-                responseLine = await writer.ResponseWritten;
-            }
-        }
+                ctx.Response.ContentType = "text/event-stream";
+                ctx.Response.Headers.CacheControl = "no-cache";
+                return ValueTask.FromResult(ctx.Response.Body);
+            },
+            onFrame: () => runtime.Turns.Touch(),
+            ct: ctx.RequestAborted);
 
-        reader.SignalEof();
-        await running;
-
-        return responseLine is null ? Results.NoContent() : Results.Text(responseLine, "application/json");
-    }
-
-    /// <summary>Streams every frame straight to the response body as an SSE <c>data:</c> event —
-    /// progress notifications and the final reply alike, in the order <c>McpStdioServer</c> produces
-    /// them. This is the piece that makes <c>/mcp</c> a real network analogue of stdio: a client that
-    /// asked for progress actually sees it arrive while the call is still running, not bundled into one
-    /// response at the end.</summary>
-    private sealed class SseWriter : TextWriter
-    {
-        private readonly Stream _body;
-        private readonly System.Text.Json.Nodes.JsonNode? _requestId;
-        private readonly Action? _onFrame;
-        private readonly TaskCompletionSource _finalResponseWritten =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly SemaphoreSlim _writeGate = new(1, 1);
-
-        /// <param name="onFrame">Called for every frame written, progress ticks included — the
-        /// cheapest place to keep <see cref="TurnRegistry.Touch"/> current for a long SSE call, since
-        /// every progress notification McpStdioServer emits already passes through here.</param>
-        public SseWriter(Stream body, System.Text.Json.Nodes.JsonNode? requestId, Action? onFrame = null)
+        return result.Kind switch
         {
-            _body = body;
-            _requestId = requestId;
-            _onFrame = onFrame;
-        }
-
-        public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
-
-        /// <summary>Completes once the frame answering the request (not a progress notification) has
-        /// been written and flushed.</summary>
-        public Task FinalResponseWritten => _finalResponseWritten.Task;
-
-        public override async Task WriteLineAsync(string? value)
-        {
-            if (string.IsNullOrEmpty(value)) return;
-
-            _onFrame?.Invoke();
-
-            var bytes = System.Text.Encoding.UTF8.GetBytes($"data: {value}\n\n");
-            await _writeGate.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                await _body.WriteAsync(bytes).ConfigureAwait(false);
-                await _body.FlushAsync().ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // The client disconnected mid-stream — normal end of an SSE session, not a fault for
-                // the tool call that was still writing to it. HandleMcpAsync's own CancellationToken
-                // (ctx.RequestAborted) is what actually stops the call; this just stops pretending the
-                // write succeeded.
-            }
-            finally { _writeGate.Release(); }
-
-            if (McpHttpFraming.IsFinalResponse(value, _requestId)) _finalResponseWritten.TrySetResult();
-        }
-
-        public override Task FlushAsync() => Task.CompletedTask;
+            SPLA.Mcp.McpHttpResultKind.BadRequest => Results.BadRequest(),
+            SPLA.Mcp.McpHttpResultKind.Accepted => Results.Accepted(),
+            SPLA.Mcp.McpHttpResultKind.Json => Results.Text(result.JsonBody!, "application/json"),
+            SPLA.Mcp.McpHttpResultKind.EventStream => Results.Empty,
+            _ => Results.StatusCode(StatusCodes.Status500InternalServerError)
+        };
     }
 
     public async Task StartAsync(CancellationToken ct = default)

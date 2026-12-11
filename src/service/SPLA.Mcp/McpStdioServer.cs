@@ -63,6 +63,9 @@ public sealed class McpStdioServer
     /// <param name="source">The label an audit log sees for every call this instance makes — e.g.
     /// the HTTP <c>/mcp</c> endpoint passes <c>"mcp-http &lt;ip&gt;"</c>. Defaults to
     /// <c>"mcp-stdio"</c>, since that is what this class actually is.</param>
+    /// <param name="project">Optional project identity surfaced in <c>initialize</c>.</param>
+    /// <param name="serverName">Optional <c>serverInfo.name</c> override; defaults to <c>"spla"</c>.</param>
+    /// <param name="serverVersion">Optional <c>serverInfo.version</c> override; defaults to the assembly version.</param>
     public McpStdioServer(
         IToolHost host,
         Func<IEnumerable<ToolDefinition>> listTools,
@@ -70,7 +73,9 @@ public sealed class McpStdioServer
         ToolCallContext? context = null,
         TextWriter? log = null,
         string source = "mcp-stdio",
-        (string? Name, string? Workspace)? project = null)
+        (string? Name, string? Workspace)? project = null,
+        string? serverName = null,
+        string? serverVersion = null)
     {
         _host = host;
         _listTools = listTools;
@@ -78,11 +83,17 @@ public sealed class McpStdioServer
         _context = (context ?? ToolCallContext.FromAmbient()) with { Source = source };
         _log = log ?? Console.Error;
         _project = project;
+        _serverName = string.IsNullOrWhiteSpace(serverName) ? "spla" : serverName;
+        _serverVersion = string.IsNullOrWhiteSpace(serverVersion)
+            ? typeof(McpStdioServer).Assembly.GetName().Version?.ToString() ?? "0.0.0"
+            : serverVersion;
     }
 
     /// <summary>Which project these tools belong to, for the handshake. Optional because the identity
     /// is a courtesy to the caller, not something the protocol needs to function.</summary>
     private readonly (string? Name, string? Workspace)? _project;
+    private readonly string _serverName;
+    private readonly string _serverVersion;
 
     public async Task RunAsync(TextReader input, TextWriter output, CancellationToken ct = default)
     {
@@ -110,7 +121,7 @@ public sealed class McpStdioServer
                 continue;                            // no id to answer with; saying nothing is correct
             }
 
-            if (request is null) continue;
+            if (request is not JsonObject) continue;
 
             // The one method that may take minutes goes off the loop; everything else is a lookup and
             // is cheaper to answer here than to schedule.
@@ -270,10 +281,10 @@ public sealed class McpStdioServer
 
         var serverInfo = new JsonObject
         {
-            // The NAME stays "spla" whatever project this is: clients key their own config off it, and
-            // a name that moved with the project would look like a different server every time.
-            ["name"] = "spla",
-            ["version"] = typeof(McpStdioServer).Assembly.GetName().Version?.ToString() ?? "0.0.0"
+            // The NAME stays "spla" by default whatever project this is: clients key their own config
+            // off it, and a name that moved with the project would look like a different server every time.
+            ["name"] = _serverName,
+            ["version"] = _serverVersion
         };
 
         var result = new JsonObject

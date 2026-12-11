@@ -168,14 +168,11 @@ public static class RegistryEndpoints
         {
             line = await bodyReader.ReadToEndAsync(ctx.RequestAborted);
         }
-        if (string.IsNullOrWhiteSpace(line)) { ctx.Response.StatusCode = 400; return; }
-
-        System.Text.Json.Nodes.JsonNode? request;
-        try { request = System.Text.Json.Nodes.JsonNode.Parse(line); }
-        catch (System.Text.Json.JsonException) { ctx.Response.StatusCode = 400; return; }
-
-        var requestId = request?["id"];
-        var expectsReply = requestId is not null;
+        if (!SPLA.Mcp.McpHttpHandler.TryParseRequest(line, out _, out _, out _))
+        {
+            ctx.Response.StatusCode = 400;
+            return;
+        }
 
         var host = new HubToolHost(hub);
         var server = new SPLA.Mcp.McpStdioServer(
@@ -184,26 +181,26 @@ public static class RegistryEndpoints
             log: TextWriter.Null,
             source: $"hub-mcp {ctx.Connection.RemoteIpAddress}");
 
-        var reader = new McpHttpFraming.PendingLineReader(line);
-        var writer = new McpHttpFraming.CapturingWriter(requestId);
-        var running = server.RunAsync(reader, writer, ctx.RequestAborted);
+        var result = await SPLA.Mcp.McpHttpHandler.HandlePostAsync(
+            server,
+            line,
+            acceptEventStream: false,
+            openEventStream: null,
+            ct: ctx.RequestAborted);
 
-        string? responseLine = null;
-        if (expectsReply)
+        switch (result.Kind)
         {
-            var finished = await Task.WhenAny(writer.ResponseWritten, running);
-            if (finished == running)
-                await running; // surfaces the fault, if any, instead of swallowing it
-            else
-                responseLine = await writer.ResponseWritten;
+            case SPLA.Mcp.McpHttpResultKind.BadRequest:
+                ctx.Response.StatusCode = 400;
+                break;
+            case SPLA.Mcp.McpHttpResultKind.Accepted:
+                ctx.Response.StatusCode = 202;
+                break;
+            case SPLA.Mcp.McpHttpResultKind.Json:
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.WriteAsync(result.JsonBody!, ctx.RequestAborted);
+                break;
         }
-
-        reader.SignalEof();
-        await running;
-
-        if (responseLine is null) { ctx.Response.StatusCode = 204; return; }
-        ctx.Response.ContentType = "application/json";
-        await ctx.Response.WriteAsync(responseLine, ctx.RequestAborted);
     }
 
     /// <summary>
