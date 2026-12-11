@@ -121,6 +121,8 @@
     <File Path="docs/adr/ADR_20260911_core_resources-capability.md" />
     <File Path="docs/adr/ADR_20260911-2_agent_agents-md-scopes.md" />
     <File Path="docs/adr/ADR_20260911-3_agent_compaction.md" />
+    <File Path="docs/adr/ADR_20261211_service_mcp-http-transport.md" />
+    <File Path="docs/adr/ADR_20261211-2_build_embeddable-nuget-packages.md" />
   </Folder>
   <Folder Name="/docs/plans/">
     <File Path="docs/plans/PLAN_20260619_agent_skills-lifecycle.md" />

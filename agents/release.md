@@ -144,3 +144,21 @@ without this step — under the current algorithm that should be impossible (CI 
 without it), so treat it as a sign the release predates this rule, or that a manual run bypassed it.
 Say so. This is a comparison, not a recollection — do not rely on having noticed the release, or on
 being reminded.
+
+## NuGet packaging for the embeddable engine
+
+`Directory.Build.props` sets `<IsPackable>false</IsPackable>` across the solution alongside shared
+NuGet metadata (`PackageId`, `VersionPrefix`/`VersionSuffix`, `PackageLicenseExpression`, symbols).
+Only the closed transitive graph of the embeddable agent and MCP libraries explicitly opts in with
+`<IsPackable>true</IsPackable>`:
+
+- Entry libraries: `SPLA.Domain`, `SPLA.Agent`, `SPLA.LLM.OpenAiCompat`, `SPLA.LLM.OpenRouter`,
+  `SPLA.Mcp.Client`, `SPLA.Mcp`.
+- Mandatory transitive core dependencies: `SPLA.MCP.Core`, `SPLA.Library`, `SPLA.Observability`.
+
+All nine target `net10.0` with zero Windows-only or ASP.NET Core dependencies so consumers on
+`net10.0` and `net11.0` (including cross-platform MAUI apps) can restore via `<PackageReference>`.
+Do not bump `VersionMajor`/`VersionMinor`/`VersionBuild` for local NuGet testing — use
+`PackNuGet.ps1` (which defaults `-OutputDir` to `C:\GitKOE\local\nuget` and supports
+`-VersionSuffix` / `-ClearCache`) to produce local packages while leaving release versioning
+untouched. See [`ADR_20261211-2_build_embeddable-nuget-packages`](../docs/adr/ADR_20261211-2_build_embeddable-nuget-packages.md).

@@ -12,6 +12,11 @@
     whole point of the paragraph above.
   -->
 
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Lightweight MCP server (stdio, Streamable HTTP POST/SSE framing, and pure-BCL loopback HTTP host) over IToolHost for SPLA.</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\core\SPLA.Domain\SPLA.Domain.csproj" />
   </ItemGroup>

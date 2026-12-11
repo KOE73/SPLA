@@ -19,6 +19,11 @@
     and writing it keeps both halves of the conversation under our own control.
   -->
 
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>MCP client session, stdio and Streamable HTTP transports, and proxy tool bridge for SPLA.</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\core\SPLA.Domain\SPLA.Domain.csproj" />
     <ProjectReference Include="..\..\core\SPLA.MCP.Core\SPLA.MCP.Core.csproj" />

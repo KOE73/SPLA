@@ -10,6 +10,8 @@
   </ItemGroup>
 
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Skill catalog, holdings, sources, and YAML frontmatter parsing for SPLA.</Description>
   </PropertyGroup>
 
 </Project>

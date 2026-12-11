@@ -11,9 +11,14 @@
     settings UI, no plugin host, no accounting.
   -->
 
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>OpenAI-compatible streaming LLM transport and client implementation for SPLA.</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\core\SPLA.Domain\SPLA.Domain.csproj" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
   </ItemGroup>
 
   <ItemGroup>

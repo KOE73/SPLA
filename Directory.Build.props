@@ -17,10 +17,28 @@
     <VersionMajor>0</VersionMajor>
     <VersionMinor>2</VersionMinor>
     <VersionBuild Condition="'$(VersionBuild)' == ''">8</VersionBuild>
-    <Version>$(VersionMajor).$(VersionMinor).$(VersionBuild)</Version>
+    <VersionPrefix>$(VersionMajor).$(VersionMinor).$(VersionBuild)</VersionPrefix>
+    <Version Condition="'$(VersionSuffix)' == ''">$(VersionPrefix)</Version>
+    <Version Condition="'$(VersionSuffix)' != ''">$(VersionPrefix)-$(VersionSuffix)</Version>
     <!-- Assembly/file versions are four-part by .NET convention; pad rather than invent. -->
-    <AssemblyVersion>$(Version).0</AssemblyVersion>
-    <FileVersion>$(Version).0</FileVersion>
+    <AssemblyVersion>$(VersionPrefix).0</AssemblyVersion>
+    <FileVersion>$(VersionPrefix).0</FileVersion>
     <InformationalVersion>$(Version)</InformationalVersion>
+
+    <!-- Non-packable by default; only embeddable library projects explicitly opt in with IsPackable=true. -->
+    <IsPackable>false</IsPackable>
+    <PackageId>$(MSBuildProjectName)</PackageId>
+    <Authors>KOE73</Authors>
+    <Company>KOE73</Company>
+    <Product>SPLA</Product>
+    <Copyright>Copyright (c) 2026 KOE73</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/KOE73/SPLA</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/KOE73/SPLA.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>spla;ai;agent;llm;mcp</PackageTags>
+    <Description>SPLA embeddable AI agent and MCP library component.</Description>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 </Project>

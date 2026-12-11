@@ -11,6 +11,8 @@
   </ItemGroup>
 
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Core tool execution host (McpHost), tool call pipeline, permissions, tool sets, and agent context composition for SPLA.</Description>
   </PropertyGroup>
 
 </Project>

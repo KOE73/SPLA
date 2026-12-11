@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Shared domain models, tool host contracts (IToolHost, ToolResult), ambient scopes, settings, and project abstractions for SPLA.</Description>
   </PropertyGroup>
 
   <ItemGroup>

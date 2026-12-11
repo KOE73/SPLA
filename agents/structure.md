@@ -58,7 +58,7 @@ in addition to the root `AGENTS.md`.
 
 - `SPLA.Service`: WebSocket host (`SplaServiceHost`), per-project/per-chat runtimes (`AgentRuntime`/`ChatRuntime`/`AgentRuntimeRegistry`), and the message-handler registry (`Protocol/MessageRouter.cs` + `Protocol/Handlers/*`). `ClientConnection` owns only transport, auth/handshake, correlation, and turn plumbing.
 - `SPLA.Service.Contracts`: The wire protocol — `MessageTypes` constants and payload DTOs shared with the web client.
-- `SPLA.Mcp`: MCP stdio server and progress reporting.
+- `SPLA.Mcp`: Lightweight MCP server (`McpStdioServer` over stdio, `McpHttpHandler` for transport-agnostic Streamable HTTP POST/SSE framing, `McpHttpServer` pure-BCL loopback listener on `127.0.0.1:<port>/mcp`) and progress reporting (`SPLA.Domain` + BCL only, no `Microsoft.AspNetCore.App`).
 - `SPLA.Mcp.Client`: External MCP sessions, transport implementations, and proxy tools.
 - `SPLA.Instances`: Who is running, and where. `FileInstanceRegistry` answers it from the filesystem alone — known projects from `IProjectProvider`, liveness from each project's own `.spla/instance.json`, which the OS releases on any death, so there is no instance directory to prune. `RegistryHub` is the other backend's core — instances register themselves over a channel whose liveness IS the registration, so nothing here checks a pid or prunes a timer; `RemoteInstanceRegistry` reads it back over HTTP and `InstanceRegistrar` is the instance side. Referenced by the CLI (`spla ps`, `spla stop`, `spla hub`) and by the server, because a deployment without `SPLA.Server` is a different scenario rather than a smaller one, and the code has to be the same for both. Carries no hosting dependency of its own: the HTTP/WebSocket routes live in `SPLA.Service` (`Hosting/RegistryEndpoints.cs`, `Hosting/RegistryHubHost.cs`).
 
@@ -142,12 +142,12 @@ in addition to the root `AGENTS.md`.
 - `README.md`: Main English user README.
 - `README.ru.md`: Main Russian user README.
 - `spla.spla`: Example/current SPLA project file for this workspace.
+- `PackNuGet.ps1`: Packs the embeddable SPLA engine libraries (all `src/**/*.csproj` opting in with `<IsPackable>true</IsPackable>`) into a local NuGet directory feed (defaults to `C:\GitKOE\local\nuget`, overridable via `-OutputDir`) for local `<PackageReference>` development before `NuGet.org` publishing.
 - `PublishAll.cmd`: Release packaging script for UI, CLI, plugins, and ZIP output. The underlying
   `PublishAll.ps1` accepts `-VersionBuild`, which `release.yml` passes in so a published ZIP carries
   the version of the tag it was built from; `PublishAll.cmd` passes nothing, so a local run keeps
   the committed defaults.
-- `Directory.Build.props`: Shared MSBuild properties, including the version parts —
-  `VersionMajor`/`VersionMinor` by hand, `VersionBuild` from CI.
+- `Directory.Build.props`: Shared MSBuild properties, including the version parts (`VersionMajor`/`VersionMinor` by hand, `VersionBuild` from CI, optional `VersionSuffix` for prerelease NuGet packs) and packaging defaults (`IsPackable=false` by default; shared NuGet metadata inherited by opt-in packable libraries).
 - `SPLA.slnx`: Solution file with project entries and solution folders for README, user docs, and agent docs.
 
 ## Documentation Layout

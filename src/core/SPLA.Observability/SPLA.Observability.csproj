@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Shared logging, tracing, metrics, and correlation infrastructure for SPLA.</Description>
   </PropertyGroup>
 
   <ItemGroup>
