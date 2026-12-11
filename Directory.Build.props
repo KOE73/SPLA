@@ -16,7 +16,7 @@
          to `dotnet build`/`publish` as -p:VersionBuild=<n> during a release run. -->
     <VersionMajor>0</VersionMajor>
     <VersionMinor>2</VersionMinor>
-    <VersionBuild Condition="'$(VersionBuild)' == ''">8</VersionBuild>
+    <VersionBuild Condition="'$(VersionBuild)' == ''">9</VersionBuild>
     <VersionPrefix>$(VersionMajor).$(VersionMinor).$(VersionBuild)</VersionPrefix>
     <Version Condition="'$(VersionSuffix)' == ''">$(VersionPrefix)</Version>
     <Version Condition="'$(VersionSuffix)' != ''">$(VersionPrefix)-$(VersionSuffix)</Version>
