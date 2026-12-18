@@ -19,6 +19,14 @@ public interface IBucket
 
     void WriteText(string key, string content);
 
+    /// <summary>Returns the stored binary payload, or null when the key does not exist.</summary>
+    byte[]? ReadBytes(string key);
+
+    void WriteBytes(string key, byte[] content);
+
+    /// <summary>Returns the stored payload size in bytes, or null when the key does not exist.</summary>
+    long? GetSize(string key);
+
     void Delete(string key);
 
     IReadOnlyList<string> ListKeys();

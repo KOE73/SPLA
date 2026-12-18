@@ -19,14 +19,28 @@ public sealed class CsvStore : ISpreadsheetStore
 {
     public IReadOnlyList<SpreadsheetSheet> Inspect(string hostPath)
     {
-        var file = Read(hostPath);
-        return [new SpreadsheetSheet(SheetName(hostPath), file.Headers, file.Rows.Count)];
+        if (!File.Exists(hostPath))
+            throw new SpreadsheetException($"'{Path.GetFileName(hostPath)}' does not exist.");
+        return InspectBytes(hostPath, File.ReadAllBytes(hostPath));
+    }
+
+    public IReadOnlyList<SpreadsheetSheet> InspectBytes(string fileName, byte[] bytes)
+    {
+        var file = ReadBytes(fileName, bytes);
+        return [new SpreadsheetSheet(SheetName(fileName), file.Headers, file.Rows.Count)];
     }
 
     public SpreadsheetRows ReadRows(string hostPath, string? sheet, int offset, int limit)
     {
-        RequireSheet(hostPath, sheet);
-        var file = Read(hostPath);
+        if (!File.Exists(hostPath))
+            throw new SpreadsheetException($"'{Path.GetFileName(hostPath)}' does not exist.");
+        return ReadRowsBytes(hostPath, File.ReadAllBytes(hostPath), sheet, offset, limit);
+    }
+
+    public SpreadsheetRows ReadRowsBytes(string fileName, byte[] bytes, string? sheet, int offset, int limit)
+    {
+        RequireSheet(fileName, sheet);
+        var file = ReadBytes(fileName, bytes);
 
         var page = file.Rows.Skip(Math.Max(offset, 0)).Take(Math.Max(limit, 0));
         var rows = page
@@ -39,7 +53,7 @@ public sealed class CsvStore : ISpreadsheetStore
             })
             .ToList();
 
-        return new SpreadsheetRows(SheetName(hostPath), file.Headers, rows, file.Rows.Count);
+        return new SpreadsheetRows(SheetName(fileName), file.Headers, rows, file.Rows.Count);
     }
 
     public int AppendRows(
@@ -48,27 +62,41 @@ public sealed class CsvStore : ISpreadsheetStore
         IReadOnlyList<IReadOnlyDictionary<string, object?>> rows,
         bool create)
     {
-        if (rows.Count == 0) return 0;
-        RequireSheet(hostPath, sheet);
+        var existingBytes = File.Exists(hostPath) ? File.ReadAllBytes(hostPath) : null;
+        var (appended, updatedBytes) = AppendRowsBytes(hostPath, existingBytes, sheet, rows, create);
+        if (appended > 0)
+            File.WriteAllBytes(hostPath, updatedBytes);
+        return appended;
+    }
 
-        var exists = File.Exists(hostPath);
+    public (int Appended, byte[] UpdatedBytes) AppendRowsBytes(
+        string fileName,
+        byte[]? existingBytes,
+        string? sheet,
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> rows,
+        bool create)
+    {
+        if (rows.Count == 0) return (0, existingBytes ?? []);
+        RequireSheet(fileName, sheet);
+
+        var exists = existingBytes is not null;
         if (!exists && !create)
             throw new SpreadsheetException(
-                $"'{Path.GetFileName(hostPath)}' does not exist. Pass create=true to start it, or check the path.");
+                $"'{Path.GetFileName(fileName)}' does not exist. Pass create=true to start it, or check the path.");
 
         var file = exists
-            ? Read(hostPath)
+            ? ReadBytes(fileName, existingBytes!)
             : new CsvFile(
                 [.. rows.SelectMany(row => row.Keys).Distinct(StringComparer.OrdinalIgnoreCase)],
                 [],
-                DefaultDelimiter(hostPath),
+                DefaultDelimiter(fileName),
                 "\r\n",
                 true);
 
         foreach (var row in rows)
             foreach (var header in row.Keys)
                 if (HeaderKey.IndexIn(file.Headers, header) < 0)
-                    throw new SpreadsheetException(HeaderKey.Unknown(header, file.Headers, SheetName(hostPath)));
+                    throw new SpreadsheetException(HeaderKey.Unknown(header, file.Headers, SheetName(fileName)));
 
         var text = new StringBuilder();
         text.Append(Line(file.Headers, file.Delimiter)).Append(file.NewLine);
@@ -85,8 +113,10 @@ public sealed class CsvStore : ISpreadsheetStore
             text.Append(Line(cells, file.Delimiter)).Append(file.NewLine);
         }
 
-        File.WriteAllText(hostPath, text.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: file.HasBom));
-        return rows.Count;
+        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: file.HasBom);
+        var encoded = encoding.GetBytes(text.ToString());
+        var updated = file.HasBom ? [.. encoding.GetPreamble(), .. encoded] : encoded;
+        return (rows.Count, updated);
     }
 
     /// <summary>A delimited file has exactly one sheet, and it is the file. Naming a different one
@@ -111,17 +141,13 @@ public sealed class CsvStore : ISpreadsheetStore
         string NewLine,
         bool HasBom);
 
-    private static CsvFile Read(string hostPath)
+    private static CsvFile ReadBytes(string fileName, byte[] bytes)
     {
-        if (!File.Exists(hostPath))
-            throw new SpreadsheetException($"'{Path.GetFileName(hostPath)}' does not exist.");
-
-        var bytes = File.ReadAllBytes(hostPath);
         var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
         var content = new UTF8Encoding(false).GetString(hasBom ? bytes[3..] : bytes);
 
         var newLine = content.Contains("\r\n") ? "\r\n" : "\n";
-        var delimiter = DetectDelimiter(hostPath, content);
+        var delimiter = DetectDelimiter(fileName, content);
         var table = Parse(content, delimiter);
 
         return table.Count == 0

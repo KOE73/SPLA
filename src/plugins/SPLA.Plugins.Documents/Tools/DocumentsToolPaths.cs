@@ -1,43 +1,82 @@
 using SPLA.Domain.Host;
+using SPLA.Domain.Resources;
 using SPLA.MCP.Core.Tools;
 
 namespace SPLA.Plugins.Documents.Tools;
 
 /// <summary>
-/// How this plugin's tools reach a file: through the workspace, never through
-/// <see cref="System.IO"/> on a path the model supplied.
+/// How this plugin's tools reach a file: through the workspace, a <c>blob:</c> handle, or a
+/// registered resource URI (<c>attachment://</c>, etc.), never through <see cref="System.IO"/> on a
+/// path the model supplied.
 ///
 /// <para>Two shapes are needed because the two halves of the plugin consume differently. Reading a
-/// document needs BYTES, which the workspace gives directly and which also lets a blob handle stand
-/// in for a path. Opening a workbook needs a HOST PATH, because ClosedXML reads and rewrites a file
-/// in place and cannot be handed a byte array without losing everything in the sheet it did not
-/// touch. <see cref="IWorkspace.MapPathToHost"/> is the sanctioned way to get one — the same door
-/// the SFTP transport uses — and a workspace that refuses to map is a refusal to answer, not an
-/// invitation to try <c>File.Open</c>.</para>
+/// document or inspecting/reading a spreadsheet needs BYTES, which the workspace, blob store, and
+/// resource registry all give directly. Appending to a local workbook needs a HOST PATH (when in the
+/// workspace) because ClosedXML edits a real file in place, whereas resource URIs read-modify-write
+/// through <see cref="IResourceWriter"/>.</para>
 /// </summary>
 internal static class DocumentsToolPaths
 {
-    /// <summary>File bytes from a workspace path or from a <c>blob:</c> handle produced by another
-    /// tool. Returns false with a caller-fixable message.</summary>
-    public static async Task<(bool Ok, byte[] Bytes, string Name, string? Error)> TryReadAsync(
+    public static bool IsResourceUri(string? path)
+        => !string.IsNullOrWhiteSpace(path) && path.Contains("://", StringComparison.Ordinal);
+
+    public static bool IsNonHostSource(string? path)
+        => DataChannel.IsHandle(path) || IsResourceUri(path);
+
+    public static string FileNameOfUri(ResourceUri uri)
+    {
+        var tail = uri.Path.Length > 0 ? uri.Path : uri.Authority;
+        var name = Path.GetFileName(tail.TrimEnd('/'));
+        return string.IsNullOrWhiteSpace(name) ? uri.ToString() : name;
+    }
+
+    public static Task<(bool Ok, byte[] Bytes, string Name, string? Error)> TryReadAsync(
         string? path, CancellationToken ct)
+        => TryReadAsync(path, resources: null, ct).ContinueWith(
+            t => (t.Result.Ok, t.Result.Bytes, t.Result.Name, t.Result.Error),
+            ct,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+
+    /// <summary>File bytes and optional MIME type from a workspace path, a <c>blob:</c> handle, or
+    /// a registered resource URI (<c>attachment://</c>, etc.). Returns false with a caller-fixable message.</summary>
+    public static async Task<(bool Ok, byte[] Bytes, string Name, string? ContentType, string? Error)> TryReadAsync(
+        string? path, ResourceRegistry? resources, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(path))
-            return (false, [], string.Empty, "Missing 'path'.");
+            return (false, [], string.Empty, null, "Missing 'path'.");
 
         if (DataChannel.IsHandle(path))
         {
-            return DataChannel.ResolveBytes(path, out var stored, out var blobError)
-                ? (true, stored, path, null)
-                : (false, [], path, blobError);
+            if (!DataChannel.ResolveBytes(path, out var stored, out var blobError))
+                return (false, [], path, null, blobError);
+
+            var contentType = SPLA.Domain.Agent.AgentSessionScope.Current?.Blobs.Get(path)?.ContentType;
+            return (true, stored, path, contentType, null);
+        }
+
+        if (IsResourceUri(path))
+        {
+            if (resources is null)
+                return (false, [], path, null, $"Cannot resolve resource URI '{path}': no resource registry is configured.");
+            if (!resources.TryResolve(path, out var provider, out var uri, out var resolveError))
+                return (false, [], path, null, resolveError);
+
+            try
+            {
+                var content = await provider.ReadAsync(uri, ct);
+                return (true, content.Bytes ?? [], FileNameOfUri(uri), content.ContentType, null);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { return (false, [], path, null, ex.Message); }
         }
 
         var workspace = HostServices.Sandbox.Workspace;
         if (!workspace.FileExists(path))
-            return (false, [], path, $"File not found: {path}");
+            return (false, [], path, null, $"File not found: {path}");
 
         var bytes = await workspace.ReadAllBytesAsync(path, ct);
-        return (true, bytes, Path.GetFileName(path), null);
+        return (true, bytes, Path.GetFileName(path), null, null);
     }
 
     /// <summary>A real path on the machine for a workspace path, or a refusal.</summary>

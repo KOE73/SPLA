@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using SPLA.Domain.Agent;
 using SPLA.Domain.Models;
+using SPLA.Domain.Resources;
 using SPLA.MCP.Core.Interfaces;
 using SPLA.MCP.Core.Json;
 using SPLA.MCP.Core.Tools;
@@ -16,7 +17,7 @@ namespace SPLA.Plugins.Documents.Tools;
 /// registry with forty thousand rows answers a question about its shape just as well with twenty of
 /// them, and the difference is the entire context window.</para>
 /// </summary>
-public sealed class SpreadsheetReadRowsTool : IMcpTool
+public sealed class SpreadsheetReadRowsTool(ResourceRegistry? resources = null) : IMcpTool
 {
     private const int DefaultLimit = 20;
 
@@ -40,7 +41,11 @@ public sealed class SpreadsheetReadRowsTool : IMcpTool
                 type = "object",
                 properties = new
                 {
-                    path = new { type = "string", description = "Path to the .xlsx/.xlsm/.csv/.tsv file." },
+                    path = new
+                    {
+                        type = "string",
+                        description = "Workspace path, attachment:// URI (e.g. attachment://chat/data.csv), or blob:<handle> to the .xlsx/.xlsm/.csv/.tsv file."
+                    },
                     sheet = new
                     {
                         type = new[] { "string", "null" },
@@ -62,7 +67,7 @@ public sealed class SpreadsheetReadRowsTool : IMcpTool
         summary: rows of one sheet, as a table with the sheet's own column headers.
 
         arguments:
-          path:   workspace path. .xlsx, .xlsm, .csv, .tsv.
+          path:   workspace path, attachment:// URI, or blob:<handle>. .xlsx, .xlsm, .csv, .tsv.
           sheet:  sheet name; omit for the first sheet.
           offset: data rows to skip; 0 is the first row under the header.
           limit:  rows to return; default 20.
@@ -76,7 +81,7 @@ public sealed class SpreadsheetReadRowsTool : IMcpTool
           - request: { path: "registry.xlsx", offset: 100, limit: 50, output: "blob" }
         """;
 
-    public Task<ToolResult> ExecuteAsync(string argumentsJson, CancellationToken cancellationToken = default)
+    public async Task<ToolResult> ExecuteAsync(string argumentsJson, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -84,26 +89,35 @@ public sealed class SpreadsheetReadRowsTool : IMcpTool
             var root = document.RootElement;
 
             var path = ToolJson.GetStringTrimmed(root, "path");
-            if (!DocumentsToolPaths.TryHostPath(path, mustExist: true, out var hostPath, out var error))
-                return Task.FromResult(ToolResult.Fail($"Error: {error}", "path not readable"));
-
             var offset = Math.Max(ToolJson.GetInt32(root, "offset", 0), 0);
             var limit = Math.Max(ToolJson.GetInt32(root, "limit", DefaultLimit), 0);
+            var sheet = ToolJson.GetStringTrimmed(root, "sheet");
 
-            var page = SpreadsheetStores.For(hostPath)
-                .ReadRows(hostPath, ToolJson.GetStringTrimmed(root, "sheet"), offset, limit);
+            SpreadsheetRows page;
+            if (DocumentsToolPaths.IsNonHostSource(path))
+            {
+                var (ok, bytes, name, contentType, error) = await DocumentsToolPaths.TryReadAsync(path, resources, cancellationToken);
+                if (!ok) return ToolResult.Fail($"Error: {error}", "path not readable");
+                page = SpreadsheetStores.For(name, contentType).ReadRowsBytes(name, bytes, sheet, offset, limit);
+            }
+            else
+            {
+                if (!DocumentsToolPaths.TryHostPath(path, mustExist: true, out var hostPath, out var error))
+                    return ToolResult.Fail($"Error: {error}", "path not readable");
+                page = SpreadsheetStores.For(hostPath).ReadRows(hostPath, sheet, offset, limit);
+            }
 
             var table = Render(page, offset);
             var target = DataChannel.ParseTarget(ToolJson.GetStringTrimmed(root, "output"));
-            if (target == OutputTarget.Context) return Task.FromResult(ToolResult.Text(table));
+            if (target == OutputTarget.Context) return ToolResult.Text(table);
 
             var summary = $"spreadsheet_read_rows: {page.Rows.Count} row(s) of '{page.Sheet}'";
-            return Task.FromResult(ToolResult.Text(DataChannel.Route(
-                target, BlobPayload.OfText(table), summary, ToolJson.GetStringTrimmed(root, "output_name"))));
+            return ToolResult.Text(DataChannel.Route(
+                target, BlobPayload.OfText(table), summary, ToolJson.GetStringTrimmed(root, "output_name")));
         }
-        catch (JsonException) { return Task.FromResult(ToolResult.Fail("Error: Invalid JSON arguments.", "invalid json")); }
-        catch (SpreadsheetException ex) { return Task.FromResult(ToolResult.Fail($"Error: {ex.Message}", "spreadsheet")); }
-        catch (Exception ex) { return Task.FromResult(ToolResult.Fail($"Error: {ex.Message}", ex.GetType().Name)); }
+        catch (JsonException) { return ToolResult.Fail("Error: Invalid JSON arguments.", "invalid json"); }
+        catch (SpreadsheetException ex) { return ToolResult.Fail($"Error: {ex.Message}", "spreadsheet"); }
+        catch (Exception ex) { return ToolResult.Fail($"Error: {ex.Message}", ex.GetType().Name); }
     }
 
     private static string Render(SpreadsheetRows page, int offset)

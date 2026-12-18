@@ -3,6 +3,7 @@ using SPLA.Documents;
 using SPLA.Documents.Rendering;
 using SPLA.Domain.Agent;
 using SPLA.Domain.Models;
+using SPLA.Domain.Resources;
 using SPLA.MCP.Core.Interfaces;
 using SPLA.MCP.Core.Json;
 using SPLA.MCP.Core.Tools;
@@ -17,7 +18,7 @@ namespace SPLA.Plugins.Documents.Tools;
 /// ask the user to convert it. This collapses that whole exchange into one call — which is the test
 /// a tool in this project has to pass.</para>
 /// </summary>
-public sealed class DocumentExtractTool(IDocumentExtractor extractor) : IMcpTool
+public sealed class DocumentExtractTool(IDocumentExtractor extractor, ResourceRegistry? resources = null) : IMcpTool
 {
     public string Name => "document_extract";
 
@@ -43,7 +44,7 @@ public sealed class DocumentExtractTool(IDocumentExtractor extractor) : IMcpTool
                     path = new
                     {
                         type = "string",
-                        description = "Path to the .docx file, or a blob:<handle> holding its bytes."
+                        description = "Workspace path, attachment:// URI (e.g. attachment://chat/spec.docx), or a blob:<handle> holding its bytes."
                     },
                     @as = new
                     {
@@ -66,7 +67,7 @@ public sealed class DocumentExtractTool(IDocumentExtractor extractor) : IMcpTool
         summary: Word (.docx) file -> its semantic content.
 
         arguments:
-          path: workspace path to a .docx, or a blob:<handle> from another tool.
+          path: workspace path to a .docx, an attachment:// URI (e.g. attachment://chat/request.docx), or a blob:<handle> from another tool.
           as:
             markdown: default. Headings as #, lists as -/1., tables as GFM tables.
             text:     no markup; tables become tab-separated lines.
@@ -94,7 +95,7 @@ public sealed class DocumentExtractTool(IDocumentExtractor extractor) : IMcpTool
             var root = document.RootElement;
 
             var path = ToolJson.GetStringTrimmed(root, "path");
-            var (ok, bytes, name, error) = await DocumentsToolPaths.TryReadAsync(path, cancellationToken);
+            var (ok, bytes, name, _, error) = await DocumentsToolPaths.TryReadAsync(path, resources, cancellationToken);
             if (!ok) return ToolResult.Fail($"Error: {error}", "path not readable");
 
             var renderer = RendererFor(ToolJson.GetStringTrimmed(root, "as"));

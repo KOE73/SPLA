@@ -20,15 +20,36 @@ public sealed class XlsxStore : ISpreadsheetStore
     public IReadOnlyList<SpreadsheetSheet> Inspect(string hostPath)
     {
         using var workbook = new XLWorkbook(hostPath);
+        return InspectWorkbook(workbook);
+    }
 
-        return workbook.Worksheets
+    public IReadOnlyList<SpreadsheetSheet> InspectBytes(string fileName, byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        return InspectWorkbook(workbook);
+    }
+
+    private static IReadOnlyList<SpreadsheetSheet> InspectWorkbook(XLWorkbook workbook)
+        => workbook.Worksheets
             .Select(sheet => new SpreadsheetSheet(sheet.Name, ReadHeaders(sheet), DataRowCount(sheet)))
             .ToList();
-    }
 
     public SpreadsheetRows ReadRows(string hostPath, string? sheet, int offset, int limit)
     {
         using var workbook = new XLWorkbook(hostPath);
+        return ReadRowsFromWorkbook(workbook, sheet, offset, limit);
+    }
+
+    public SpreadsheetRows ReadRowsBytes(string fileName, byte[] bytes, string? sheet, int offset, int limit)
+    {
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        return ReadRowsFromWorkbook(workbook, sheet, offset, limit);
+    }
+
+    private static SpreadsheetRows ReadRowsFromWorkbook(XLWorkbook workbook, string? sheet, int offset, int limit)
+    {
         var worksheet = Resolve(workbook, sheet);
         var headers = ReadHeaders(worksheet);
         var total = DataRowCount(worksheet);
@@ -65,6 +86,43 @@ public sealed class XlsxStore : ISpreadsheetStore
                 $"'{Path.GetFileName(hostPath)}' does not exist. Pass create=true to start it, or check the path.");
 
         using var workbook = exists ? new XLWorkbook(hostPath) : new XLWorkbook();
+        AppendRowsToWorkbook(workbook, exists, sheet, rows);
+
+        if (exists) workbook.Save();
+        else workbook.SaveAs(hostPath);
+
+        return rows.Count;
+    }
+
+    public (int Appended, byte[] UpdatedBytes) AppendRowsBytes(
+        string fileName,
+        byte[]? existingBytes,
+        string? sheet,
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> rows,
+        bool create)
+    {
+        if (rows.Count == 0) return (0, existingBytes ?? []);
+
+        var exists = existingBytes is not null;
+        if (!exists && !create)
+            throw new SpreadsheetException(
+                $"'{Path.GetFileName(fileName)}' does not exist. Pass create=true to start it, or check the path.");
+
+        using var input = exists ? new MemoryStream(existingBytes!) : null;
+        using var workbook = exists ? new XLWorkbook(input!) : new XLWorkbook();
+        AppendRowsToWorkbook(workbook, exists, sheet, rows);
+
+        using var output = new MemoryStream();
+        workbook.SaveAs(output);
+        return (rows.Count, output.ToArray());
+    }
+
+    private static void AppendRowsToWorkbook(
+        XLWorkbook workbook,
+        bool exists,
+        string? sheet,
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> rows)
+    {
         var worksheet = exists
             ? Resolve(workbook, sheet)
             : workbook.AddWorksheet(string.IsNullOrWhiteSpace(sheet) ? "Sheet1" : sheet);
@@ -96,11 +154,6 @@ public sealed class XlsxStore : ISpreadsheetStore
             }
             nextRow++;
         }
-
-        if (exists) workbook.Save();
-        else workbook.SaveAs(hostPath);
-
-        return rows.Count;
     }
 
     /// <summary>The named sheet, or the first one. An unknown name is refused with the list of real

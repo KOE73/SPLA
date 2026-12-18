@@ -33,6 +33,19 @@ public sealed class FileBucket : IBucket
         File.WriteAllText(PathFor(key), content);
     }
 
+    public byte[]? ReadBytes(string key)
+        => File.Exists(PathFor(key)) ? File.ReadAllBytes(PathFor(key)) : null;
+
+    public void WriteBytes(string key, byte[] content)
+    {
+        System.ArgumentNullException.ThrowIfNull(content);
+        Directory.CreateDirectory(_dir);
+        File.WriteAllBytes(PathFor(key), content);
+    }
+
+    public long? GetSize(string key)
+        => new FileInfo(PathFor(key)) is { Exists: true } info ? info.Length : null;
+
     public void Delete(string key)
     {
         if (File.Exists(PathFor(key))) File.Delete(PathFor(key));

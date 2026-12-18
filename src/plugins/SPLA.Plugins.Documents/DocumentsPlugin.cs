@@ -1,6 +1,7 @@
 using SPLA.Documents;
 using SPLA.Documents.Rendering;
 using SPLA.Domain.Formats;
+using SPLA.Domain.Resources;
 using SPLA.Domain.Settings;
 using SPLA.MCP.Core.Interfaces;
 using SPLA.Plugins.Documents.Docx;
@@ -29,15 +30,16 @@ public sealed class DocumentsPlugin : ISplaPlugin
     public IEnumerable<IMcpTool> Initialize(ResolvedSettings settings)
     {
         var extractor = new DocxExtractor();
+        var resources = ResourceRegistry.For(settings);
 
         RegisterConversions(settings, extractor);
 
         return
         [
-            new DocumentExtractTool(extractor),
-            new SpreadsheetInspectTool(),
-            new SpreadsheetReadRowsTool(),
-            new SpreadsheetAppendRowsTool()
+            new DocumentExtractTool(extractor, resources),
+            new SpreadsheetInspectTool(resources),
+            new SpreadsheetReadRowsTool(resources),
+            new SpreadsheetAppendRowsTool(resources)
         ];
     }
 

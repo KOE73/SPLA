@@ -507,6 +507,10 @@ public sealed class AgentRuntime : IDisposable
         // happened to be current while the runtime was being built.
         ResourceRegistry.For(settings).Register(
             new FileResourceProvider(() => HostServices.Sandbox.Workspace));
+        ResourceRegistry.For(settings).Register(
+            new SPLA.Domain.Resources.Providers.AttachmentResourceProvider(
+                () => settings.Project,
+                () => SPLA.Domain.Agent.AgentSessionScope.Current?.ChatId));
 
         // The operator's per-scheme switches, applied at startup and not only when the settings panel
         // saves them — otherwise a scheme switched off in the project file would come back on at

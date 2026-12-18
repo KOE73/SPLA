@@ -21,3 +21,6 @@ default_prompt: |
 
   Appending preserves the existing sheet; it never rewrites cells you were not asked to change and
   never invents a column. An unknown column header is refused with the list of known ones.
+
+  All four tools accept workspace paths and attachment:// URIs (e.g. attachment://chat/file.docx);
+  read tools also accept blob:<handle> values.

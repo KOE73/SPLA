@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SPLA.Domain.Models;
+using SPLA.Domain.Resources;
 using SPLA.MCP.Core.Interfaces;
 using SPLA.MCP.Core.Json;
 using SPLA.Plugins.Documents.Spreadsheet;
@@ -19,7 +20,7 @@ namespace SPLA.Plugins.Documents.Tools;
 /// real ones rather than silently added, because a sheet that grows a second spelling of one column
 /// is broken in a way nobody spots for weeks.</para>
 /// </summary>
-public sealed class SpreadsheetAppendRowsTool : IMcpTool
+public sealed class SpreadsheetAppendRowsTool(ResourceRegistry? resources = null) : IMcpTool
 {
     public string Name => "spreadsheet_append_rows";
 
@@ -42,7 +43,11 @@ public sealed class SpreadsheetAppendRowsTool : IMcpTool
                 type = "object",
                 properties = new
                 {
-                    path = new { type = "string", description = "Path to the .xlsx/.xlsm/.csv/.tsv file." },
+                    path = new
+                    {
+                        type = "string",
+                        description = "Workspace path or writable attachment:// URI (e.g. attachment://chat/registry.xlsx) to the .xlsx/.xlsm/.csv/.tsv file."
+                    },
                     sheet = new
                     {
                         type = new[] { "string", "null" },
@@ -73,7 +78,7 @@ public sealed class SpreadsheetAppendRowsTool : IMcpTool
         summary: append rows to a sheet, keyed by column header.
 
         arguments:
-          path:   workspace path. .xlsx, .xlsm, .csv, .tsv.
+          path:   workspace path or writable attachment:// URI. .xlsx, .xlsm, .csv, .tsv.
           sheet:  sheet name; omit for the first sheet.
           rows:   array of objects. Keys are COLUMN HEADERS from row 1, not cell addresses.
                   Values may be strings, numbers, booleans or null.
@@ -96,7 +101,7 @@ public sealed class SpreadsheetAppendRowsTool : IMcpTool
                 - { "Date": "2026-08-24", "Company": "Romashka LLC", "Amount": 1250000 }
         """;
 
-    public Task<ToolResult> ExecuteAsync(string argumentsJson, CancellationToken cancellationToken = default)
+    public async Task<ToolResult> ExecuteAsync(string argumentsJson, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -104,26 +109,53 @@ public sealed class SpreadsheetAppendRowsTool : IMcpTool
             var root = document.RootElement;
 
             var path = ToolJson.GetStringTrimmed(root, "path");
-            if (!DocumentsToolPaths.TryHostPath(path, mustExist: false, out var hostPath, out var error))
-                return Task.FromResult(ToolResult.Fail($"Error: {error}", "path not writable"));
-
             if (!TryReadRows(root, out var rows, out var rowsError))
-                return Task.FromResult(ToolResult.Fail($"Error: {rowsError}", "bad rows"));
+                return ToolResult.Fail($"Error: {rowsError}", "bad rows");
 
             if (rows.Count == 0)
-                return Task.FromResult(ToolResult.Fail("Error: 'rows' is empty — nothing to append.", "no rows"));
+                return ToolResult.Fail("Error: 'rows' is empty — nothing to append.", "no rows");
 
             var sheet = ToolJson.GetStringTrimmed(root, "sheet");
-            var appended = SpreadsheetStores.For(hostPath)
-                .AppendRows(hostPath, sheet, rows, ToolJson.GetBoolean(root, "create", false));
+            var create = ToolJson.GetBoolean(root, "create", false);
 
-            return Task.FromResult(ToolResult.Text(
-                $"ok: appended {appended} row(s) to {Path.GetFileName(hostPath)}" +
-                (string.IsNullOrWhiteSpace(sheet) ? "." : $" (sheet '{sheet}').")));
+            if (DocumentsToolPaths.IsResourceUri(path))
+            {
+                if (resources is null)
+                    return ToolResult.Fail($"Error: Cannot resolve resource URI '{path}': no resource registry is configured.", "path not writable");
+                if (!resources.TryResolve(path, out var provider, out var uri, out var resolveError))
+                    return ToolResult.Fail($"Error: {resolveError}", "path not writable");
+                if (provider is not IResourceWriter writer)
+                    return ToolResult.Fail($"Error: Scheme '{uri.Scheme}' does not support writing.", "path not writable");
+
+                var fileName = DocumentsToolPaths.FileNameOfUri(uri);
+                byte[]? existing = null;
+                if (await provider.ExistsAsync(uri, cancellationToken))
+                {
+                    var current = await provider.ReadAsync(uri, cancellationToken);
+                    existing = current.Bytes;
+                }
+
+                var store = SpreadsheetStores.For(fileName);
+                var (appended, updatedBytes) = store.AppendRowsBytes(fileName, existing, sheet, rows, create);
+                await writer.WriteAsync(uri, updatedBytes, overwrite: true, cancellationToken);
+
+                return ToolResult.Text(
+                    $"ok: appended {appended} row(s) to {fileName}" +
+                    (string.IsNullOrWhiteSpace(sheet) ? "." : $" (sheet '{sheet}')."));
+            }
+
+            if (!DocumentsToolPaths.TryHostPath(path, mustExist: false, out var hostPath, out var error))
+                return ToolResult.Fail($"Error: {error}", "path not writable");
+
+            var count = SpreadsheetStores.For(hostPath).AppendRows(hostPath, sheet, rows, create);
+
+            return ToolResult.Text(
+                $"ok: appended {count} row(s) to {Path.GetFileName(hostPath)}" +
+                (string.IsNullOrWhiteSpace(sheet) ? "." : $" (sheet '{sheet}')."));
         }
-        catch (JsonException) { return Task.FromResult(ToolResult.Fail("Error: Invalid JSON arguments.", "invalid json")); }
-        catch (SpreadsheetException ex) { return Task.FromResult(ToolResult.Fail($"Error: {ex.Message}", "spreadsheet")); }
-        catch (Exception ex) { return Task.FromResult(ToolResult.Fail($"Error: {ex.Message}", ex.GetType().Name)); }
+        catch (JsonException) { return ToolResult.Fail("Error: Invalid JSON arguments.", "invalid json"); }
+        catch (SpreadsheetException ex) { return ToolResult.Fail($"Error: {ex.Message}", "spreadsheet"); }
+        catch (Exception ex) { return ToolResult.Fail($"Error: {ex.Message}", ex.GetType().Name); }
     }
 
     /// <summary>

@@ -40,9 +40,16 @@ public static class ContentTypes
         [".tar"] = "application/x-tar",
         [".json"] = "application/json",
         [".xml"] = "application/xml",
+        [".rdl"] = "application/xml",
+        [".rdlc"] = "application/xml",
         [".yaml"] = "application/yaml",
         [".yml"] = "application/yaml",
         [".csv"] = "text/csv",
+        [".tsv"] = "text/tab-separated-values",
+        [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        [".xlsm"] = "application/vnd.ms-excel.sheet.macroEnabled.12",
+        [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         [".html"] = "text/html",
         [".htm"] = "text/html",
         [".md"] = "text/markdown",
@@ -135,8 +142,16 @@ public static class ContentTypes
     public static string Resolve(string? declared, byte[]? bytes, string? fileName, bool isText)
     {
         if (!string.IsNullOrWhiteSpace(declared)) return declared!;
-        return Sniff(bytes)
-               ?? FromFileName(fileName)
+        var sniffed = Sniff(bytes);
+        var byName = FromFileName(fileName);
+        if (sniffed == "application/zip" && byName is not null &&
+            (byName.StartsWith("application/vnd.openxmlformats-", StringComparison.OrdinalIgnoreCase) ||
+             byName.StartsWith("application/vnd.ms-excel.", StringComparison.OrdinalIgnoreCase)))
+        {
+            return byName;
+        }
+        return sniffed
+               ?? byName
                ?? (isText ? "text/plain" : null)
                ?? (LooksLikeUtf8Text(bytes) ? Text : Unknown);
     }

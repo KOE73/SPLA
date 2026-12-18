@@ -337,9 +337,9 @@ public sealed class SplaServiceHost
         app.MapGet("/chat-image/{chatId}/{file}", (string chatId, string file, string? project) =>
         {
             var runtime = registry.Open(project).Runtime;
-            var path = ChatImages.Resolve(runtime.Settings.Project, chatId, file);
-            return path != null
-                ? Results.File(path, ChatImages.ContentType(file))
+            var bytes = ChatImages.ReadBytes(runtime.Settings.Project, chatId, file);
+            return bytes != null
+                ? Results.Bytes(bytes, ChatImages.ContentType(file))
                 : Results.NotFound();
         });
 

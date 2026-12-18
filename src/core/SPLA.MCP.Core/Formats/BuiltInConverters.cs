@@ -22,10 +22,12 @@ public static class BuiltInConverters
         registry.Register(new Utf8TextConverter("text/*"));
         registry.Register(new Utf8TextConverter(ContentTypes.Unknown));
 
-        // JSON is text that the MIME registry files under 'application/', so 'text/*' above does not
-        // answer for it. Without this line the commonest thing a model does with a .json address —
-        // ask to see it — would be refused by a registry that had a decoder for those very bytes.
+        // JSON, XML, and YAML are structured text formats filed under 'application/', so 'text/*'
+        // above does not answer for them. Registering them lets resource_read as='text/plain' work
+        // uniformly on .json, .xml/.rdl, and .yaml/.yml addresses.
         registry.Register(new Utf8TextConverter("application/json"));
+        registry.Register(new Utf8TextConverter("application/xml"));
+        registry.Register(new Utf8TextConverter("application/yaml"));
 
         // The first real reshape: parses, rebuilds, emits a different number of bytes.
         registry.Register(new JsonToYamlConverter());

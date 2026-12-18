@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using SPLA.Domain.Models;
+using SPLA.Domain.Resources;
 using SPLA.MCP.Core.Interfaces;
 using SPLA.MCP.Core.Json;
 using SPLA.Plugins.Documents.Spreadsheet;
@@ -14,7 +15,7 @@ namespace SPLA.Plugins.Documents.Tools;
 /// caller that has not seen the headers is guessing at their spelling; one cheap read removes the
 /// guess and, with it, the class of failure where a row lands in the wrong column.</para>
 /// </summary>
-public sealed class SpreadsheetInspectTool : IMcpTool
+public sealed class SpreadsheetInspectTool(ResourceRegistry? resources = null) : IMcpTool
 {
     public string Name => "spreadsheet_inspect";
 
@@ -36,7 +37,11 @@ public sealed class SpreadsheetInspectTool : IMcpTool
                 type = "object",
                 properties = new
                 {
-                    path = new { type = "string", description = "Path to the .xlsx/.xlsm/.csv/.tsv file." }
+                    path = new
+                    {
+                        type = "string",
+                        description = "Workspace path, attachment:// URI (e.g. attachment://chat/data.csv), or blob:<handle> to the .xlsx/.xlsm/.csv/.tsv file."
+                    }
                 },
                 required = new[] { "path" }
             }
@@ -49,7 +54,7 @@ public sealed class SpreadsheetInspectTool : IMcpTool
         summary: sheets, column headers and data-row counts of a workbook or delimited file.
 
         arguments:
-          path: workspace path. .xlsx, .xlsm, .csv, .tsv.
+          path: workspace path, attachment:// URI, or blob:<handle>. .xlsx, .xlsm, .csv, .tsv.
 
         notes:
           - Headers are read from row 1. Row counts exclude that header row.
@@ -57,22 +62,35 @@ public sealed class SpreadsheetInspectTool : IMcpTool
 
         examples:
           - request: { path: "registry.xlsx" }
+          - request: { path: "attachment://chat/data.csv" }
         """;
 
-    public Task<ToolResult> ExecuteAsync(string argumentsJson, CancellationToken cancellationToken = default)
+    public async Task<ToolResult> ExecuteAsync(string argumentsJson, CancellationToken cancellationToken = default)
     {
         try
         {
             using var document = JsonDocument.Parse(argumentsJson);
             var path = ToolJson.GetStringTrimmed(document.RootElement, "path");
 
-            if (!DocumentsToolPaths.TryHostPath(path, mustExist: true, out var hostPath, out var error))
-                return Task.FromResult(ToolResult.Fail($"Error: {error}", "path not readable"));
-
-            var sheets = SpreadsheetStores.For(hostPath).Inspect(hostPath);
+            string displayName;
+            IReadOnlyList<SpreadsheetSheet> sheets;
+            if (DocumentsToolPaths.IsNonHostSource(path))
+            {
+                var (ok, bytes, name, contentType, error) = await DocumentsToolPaths.TryReadAsync(path, resources, cancellationToken);
+                if (!ok) return ToolResult.Fail($"Error: {error}", "path not readable");
+                displayName = name;
+                sheets = SpreadsheetStores.For(name, contentType).InspectBytes(name, bytes);
+            }
+            else
+            {
+                if (!DocumentsToolPaths.TryHostPath(path, mustExist: true, out var hostPath, out var error))
+                    return ToolResult.Fail($"Error: {error}", "path not readable");
+                displayName = Path.GetFileName(hostPath);
+                sheets = SpreadsheetStores.For(hostPath).Inspect(hostPath);
+            }
 
             var report = new StringBuilder();
-            report.AppendLine(Path.GetFileName(hostPath));
+            report.AppendLine(displayName);
             foreach (var sheet in sheets)
             {
                 report.Append("- sheet '").Append(sheet.Name).Append("': ")
@@ -82,10 +100,10 @@ public sealed class SpreadsheetInspectTool : IMcpTool
                           : string.Join(", ", sheet.Headers));
             }
 
-            return Task.FromResult(ToolResult.Text(report.ToString().TrimEnd()));
+            return ToolResult.Text(report.ToString().TrimEnd());
         }
-        catch (JsonException) { return Task.FromResult(ToolResult.Fail("Error: Invalid JSON arguments.", "invalid json")); }
-        catch (SpreadsheetException ex) { return Task.FromResult(ToolResult.Fail($"Error: {ex.Message}", "spreadsheet")); }
-        catch (Exception ex) { return Task.FromResult(ToolResult.Fail($"Error: {ex.Message}", ex.GetType().Name)); }
+        catch (JsonException) { return ToolResult.Fail("Error: Invalid JSON arguments.", "invalid json"); }
+        catch (SpreadsheetException ex) { return ToolResult.Fail($"Error: {ex.Message}", "spreadsheet"); }
+        catch (Exception ex) { return ToolResult.Fail($"Error: {ex.Message}", ex.GetType().Name); }
     }
 }

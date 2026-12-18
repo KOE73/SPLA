@@ -15,6 +15,9 @@ public static class ChatImages
     // Only simple names — guards the serving endpoint against path traversal.
     private static readonly Regex SafeName = new("^[A-Za-z0-9._-]+$", RegexOptions.Compiled);
 
+    private static IBucket Bucket(IProject project, string chatId)
+        => project.GetBucket($"chat-images/{chatId}");
+
     public static string Dir(IProject project, string chatId)
         => Path.Combine(
             project.GetBucket("chat-images").MapToHostDirectory()
@@ -24,10 +27,12 @@ public static class ChatImages
     /// <summary>The public URL the client uses to fetch a stored image.</summary>
     public static string Url(string chatId, string fileName) => $"/chat-image/{chatId}/{fileName}";
 
-    /// <summary>Writes a data URL (data:image/png;base64,…) to a fresh file and returns its filename.
+    /// <summary>Writes a data URL (data:image/png;base64,…) to a fresh sidecar entry and returns its filename.
     /// Returns null if the input is not a recognisable image data URL.</summary>
     public static string? WriteDataUrl(IProject project, string chatId, string dataUrl)
     {
+        if (!SafeName.IsMatch(chatId)) return null;
+
         var m = Regex.Match(dataUrl, @"^data:image/(?<ext>[a-zA-Z0-9.+-]+);base64,(?<data>.+)$", RegexOptions.Singleline);
         if (!m.Success) return null;
 
@@ -41,10 +46,8 @@ public static class ChatImages
         try { bytes = Convert.FromBase64String(m.Groups["data"].Value); }
         catch { return null; }
 
-        var dir = Dir(project, chatId);
-        Directory.CreateDirectory(dir);
         var fileName = $"{Guid.NewGuid():N}.{(string.IsNullOrEmpty(ext) ? "bin" : ext)}";
-        File.WriteAllBytes(Path.Combine(dir, fileName), bytes);
+        Bucket(project, chatId).WriteBytes(fileName, bytes);
         return fileName;
     }
 
@@ -56,9 +59,16 @@ public static class ChatImages
     /// </summary>
     public static string? ReadDataUrl(IProject project, string chatId, string fileName)
     {
-        var full = Resolve(project, chatId, fileName);
-        if (full == null) return null;
-        try { return $"data:{ContentType(fileName)};base64,{Convert.ToBase64String(File.ReadAllBytes(full))}"; }
+        var bytes = ReadBytes(project, chatId, fileName);
+        if (bytes is null) return null;
+        return $"data:{ContentType(fileName)};base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    /// <summary>Reads a stored image's raw bytes from the project's bucket, or null if the name is unsafe / missing.</summary>
+    public static byte[]? ReadBytes(IProject project, string chatId, string fileName)
+    {
+        if (!SafeName.IsMatch(chatId) || !SafeName.IsMatch(fileName)) return null;
+        try { return Bucket(project, chatId).ReadBytes(fileName); }
         catch { return null; }
     }
 

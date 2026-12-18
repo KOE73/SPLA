@@ -45,23 +45,42 @@ public interface ISpreadsheetStore
         string? sheet,
         IReadOnlyList<IReadOnlyDictionary<string, object?>> rows,
         bool create);
+
+    IReadOnlyList<SpreadsheetSheet> InspectBytes(string fileName, byte[] bytes);
+
+    SpreadsheetRows ReadRowsBytes(string fileName, byte[] bytes, string? sheet, int offset, int limit);
+
+    (int Appended, byte[] UpdatedBytes) AppendRowsBytes(
+        string fileName,
+        byte[]? existingBytes,
+        string? sheet,
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> rows,
+        bool create);
 }
 
 /// <summary>Which store serves a path. Extension, not content: the file may not exist yet — an
 /// append that creates it is a normal call.</summary>
 public static class SpreadsheetStores
 {
-    public static ISpreadsheetStore For(string path)
+    public static ISpreadsheetStore For(string path, string? contentType = null)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
-        return extension switch
+        if (extension is ".xlsx" or ".xlsm") return new XlsxStore();
+        if (extension is ".csv" or ".tsv") return new CsvStore();
+
+        if (string.IsNullOrEmpty(extension) && !string.IsNullOrWhiteSpace(contentType))
         {
-            ".xlsx" or ".xlsm" => new XlsxStore(),
-            ".csv" or ".tsv" => new CsvStore(),
-            _ => throw new SpreadsheetException(
-                $"'{Path.GetFileName(path)}' is not a spreadsheet this tool can open. " +
-                "Supported: .xlsx, .xlsm, .csv, .tsv.")
-        };
+            if (contentType.StartsWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", StringComparison.OrdinalIgnoreCase) ||
+                contentType.StartsWith("application/vnd.ms-excel.sheet.macroEnabled.12", StringComparison.OrdinalIgnoreCase))
+                return new XlsxStore();
+            if (contentType.StartsWith("text/csv", StringComparison.OrdinalIgnoreCase) ||
+                contentType.StartsWith("text/tab-separated-values", StringComparison.OrdinalIgnoreCase))
+                return new CsvStore();
+        }
+
+        throw new SpreadsheetException(
+            $"'{Path.GetFileName(path)}' is not a spreadsheet this tool can open. " +
+            "Supported: .xlsx, .xlsm, .csv, .tsv.");
     }
 }
 
