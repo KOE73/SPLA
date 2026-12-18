@@ -7,7 +7,8 @@
     <div class="cap-head">
       <input type="checkbox" :checked="item.enabled" :disabled="disabled" @change="onToggle">
 
-      <b class="cap-name">{{ item.name }}</b>
+      <b class="cap-name">{{ item.kind === 'builtin' ? builtinTitleFor(item.id) : item.name }}</b>
+      <code v-if="item.kind === 'builtin'" class="cap-id">{{ item.id }}</code>
       <span v-if="badge" class="cap-badge">{{ badge }}</span>
 
       <span class="grow"></span>
@@ -17,7 +18,7 @@
     </div>
     <span v-if="item.description" class="cap-desc">
       <template v-for="(line, i) in item.description.split('\n')" :key="i">
-        <span :class="{ 'cap-desc-tools': i > 0 }">{{ line }}</span><br v-if="i < item.description.split('\n').length - 1">
+        <span :class="{ 'cap-desc-tools': i > 0 }">{{ i === 0 ? t(line) : line }}</span><br v-if="i < item.description.split('\n').length - 1">
       </template>
     </span>
   </div>
@@ -25,6 +26,8 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { t } from "../../i18n";
+import { builtinTitleFor } from "../../util/capabilityMeta";
 import type { CapabilityDto } from "../../protocol/types";
 
 const props = defineProps<{
@@ -53,6 +56,7 @@ function onToggle(e: Event) {
 .cap-row.off .cap-name { color: var(--muted); }
 .cap-head { display: flex; align-items: center; gap: 8px; min-height: 18px; }
 .cap-name { font-size: var(--fs-sm); white-space: nowrap; }
+.cap-id { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); }
 .cap-badge { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted);
   border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
 .cap-desc { font-size: var(--fs-xs); color: var(--muted); white-space: normal;

@@ -128,6 +128,68 @@ const recency: string[] = [];
 let keySeq = 0;
 const nextKey = () => "i" + (keySeq++);
 
+const pendingNewChat = reactive({
+  draft: "",
+  creating: false,
+});
+let pendingCreatePromise: Promise<ChatSession> | null = null;
+let resolvePendingCreate: ((s: ChatSession) => void) | null = null;
+let rejectPendingCreate: ((err: Error) => void) | null = null;
+let pendingCreateTimer: ReturnType<typeof setTimeout> | undefined;
+
+export function getPendingNewChatDraft(): string { return pendingNewChat.draft; }
+export function setPendingNewChatDraft(text: string): void { pendingNewChat.draft = text; }
+export function isCreatingNewChat(): boolean { return pendingNewChat.creating; }
+
+function cancelPendingCreate(reason: string, clearDraft = false) {
+  if (pendingCreateTimer !== undefined) {
+    clearTimeout(pendingCreateTimer);
+    pendingCreateTimer = undefined;
+  }
+  const reject = rejectPendingCreate;
+  pendingCreatePromise = null;
+  resolvePendingCreate = null;
+  rejectPendingCreate = null;
+  pendingNewChat.creating = false;
+  if (clearDraft) pendingNewChat.draft = "";
+  if (reject) reject(new Error(reason));
+}
+
+/**
+ * Ensures there is an active writable chat session: returns the current chat when already open, or
+ * creates one via `chat.new` (deduplicating concurrent calls across typing/dropping/pasting).
+ */
+export function ensureActiveChat(): Promise<ChatSession> {
+  const currentId = store.currentChat;
+  if (currentId) {
+    const existing = peekSession(currentId);
+    if (!existing || !existing.readOnly) {
+      return Promise.resolve(sessionFor(currentId));
+    }
+  }
+  if (!store.connected) {
+    return Promise.reject(new Error("Not connected to project."));
+  }
+  if (pendingCreatePromise) {
+    return pendingCreatePromise;
+  }
+
+  pendingNewChat.creating = true;
+  pendingCreatePromise = new Promise<ChatSession>((resolve, reject) => {
+    resolvePendingCreate = resolve;
+    rejectPendingCreate = reject;
+    pendingCreateTimer = setTimeout(() => {
+      cancelPendingCreate("Timed out creating a new chat.");
+    }, 10000);
+
+    const ok = client.send("chat.new", { title: null });
+    if (!ok) {
+      cancelPendingCreate("Socket is not open.");
+    }
+  });
+  return pendingCreatePromise;
+}
+
 function blank(chatId: string): ChatSession {
   return {
     chatId,
@@ -331,6 +393,25 @@ client.on("chat.opened", (p, env) => {
   s.currentTurnTreeId = null;
   for (const node of p.openProgressNodes || []) applyProgressNode(s, node);
   s.tasks = p.runningTasks || [];
+
+  if (resolvePendingCreate) {
+    if (pendingCreateTimer !== undefined) {
+      clearTimeout(pendingCreateTimer);
+      pendingCreateTimer = undefined;
+    }
+    const resolve = resolvePendingCreate;
+    pendingCreatePromise = null;
+    resolvePendingCreate = null;
+    rejectPendingCreate = null;
+    pendingNewChat.creating = false;
+    if (pendingNewChat.draft && !s.draft) {
+      s.draft = pendingNewChat.draft;
+      pendingNewChat.draft = "";
+    }
+    store.currentChat = s.chatId;
+    focusSession(s.chatId);
+    resolve(s);
+  }
 });
 
 /**
@@ -727,6 +808,10 @@ client.on("error", (p, env) => {
  * watch that died with the old connection was never re-established because nothing ever asked the
  * server to.
  */
+client.on("conn", c => {
+  if (!c.on) cancelPendingCreate("Disconnected");
+});
+
 client.on("welcome", () => {
   for (const s of sessions.values()) s.logLoaded = false;
 });
@@ -740,6 +825,7 @@ export function forgetSession(chatId: string) {
 
 /** Switching projects: none of these chats are reachable from the new one. */
 export function forgetAllSessions() {
+  cancelPendingCreate("Session reset", true);
   sessions.clear();
   recency.length = 0;
 }

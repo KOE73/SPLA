@@ -692,6 +692,23 @@ input.locked { opacity: 0.6; cursor: default; background: var(--bg); }
 .field textarea.mono { font-family: var(--mono); font-size: 12.5px; }
 .conn-head .state { color: var(--danger); font-size: var(--fs-xs); }
 
+/* Baseline styling for mounted plugin settings bundles (zero specificity so plugins can override). */
+:where(.pl-web-settings input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), .pl-web-settings select, .pl-web-settings textarea) {
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 4px 8px; font: inherit; font-size: var(--fs-sm);
+}
+:where(.pl-web-settings input:focus, .pl-web-settings select:focus, .pl-web-settings textarea:focus) {
+  outline: none; border-color: var(--accent);
+}
+:where(.pl-web-settings button:not(.gbtn)) {
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+:where(.pl-web-settings button:not(.gbtn):hover:not(:disabled)) {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent);
+}
+:where(.pl-web-settings button:not(.gbtn):disabled) { opacity: .5; cursor: default; }
+
 /* scrollbars */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 6px; }

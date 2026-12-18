@@ -12,11 +12,13 @@
       <b>{{ plugin.name || plugin.id }}</b>
       <span class="hint">{{ plugin.stateReason || "" }}</span>
     </div>
+    <div v-if="plugin.description" class="s-sub">{{ t(plugin.description) }}</div>
     <PluginWebSettings :key="mountKey" :plugin="plugin" ref="webRef" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from "../../i18n";
 import { ref, watch } from "vue";
 import { client } from "../../protocol/SplaClient";
 import type { PluginDto } from "../../protocol/types";
@@ -44,3 +46,7 @@ function save(): Promise<void> {
 
 defineExpose({ save });
 </script>
+
+<style scoped>
+.s-sub { font-size: var(--fs-xs); color: var(--muted); margin: -2px 0 8px; }
+</style>

@@ -452,6 +452,7 @@ export interface McpServersPayload {
 export interface PluginDto {
   id: string;
   name?: string;
+  description?: string;
   version?: string;
   state?: string;
   stateReason?: string;

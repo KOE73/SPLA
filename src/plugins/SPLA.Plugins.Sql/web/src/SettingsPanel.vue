@@ -269,7 +269,7 @@ defineExpose({ toJson });
 .muted { color: var(--muted, #888); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .grow { flex: 1; }
-.w-70 { width: 70px; } .w-90 { width: 90px; } .w-130 { width: 130px; }
+.w-70 { width: 98px; flex-shrink: 0; } .w-90 { width: 90px; } .w-130 { width: 130px; }
 .w-140 { width: 140px; } .w-160 { width: 160px; } .w-220 { width: 220px; } .w-400 { width: 400px; }
 .chk { cursor: pointer; }
 .chk input { height: auto; }

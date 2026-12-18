@@ -60,20 +60,20 @@
       {{ queuedCount }} queued
     </div>
     <div class="row">
-      <button class="icon-btn" :title="t('Attach files or images')" @click="fileInput?.click()">+</button>
+      <button class="icon-btn" :disabled="!canCompose" :title="canCompose ? t('Attach files or images') : t('Connecting to project…')" @click="fileInput?.click()">+</button>
       <input ref="fileInput" type="file" multiple hidden @change="onFileInput">
       <textarea
         id="input"
         ref="textareaEl"
         v-model="text"
         rows="2"
-        :placeholder="t('Message…  (Enter to send, Shift+Enter for newline, drop files or paste images)')"
-        :disabled="!ready"
+        :placeholder="placeholderText"
+        :disabled="!canCompose"
         @keydown.enter.exact.prevent="send"
         @input="autosize"
         @paste="onPaste"
       ></textarea>
-      <button class="btn" :disabled="!ready" @click="send">{{ t('Send') }}</button>
+      <button class="btn" :disabled="!canCompose || creatingChat" @click="send">{{ t('Send') }}</button>
       <button v-if="turnActive" class="btn danger" @click="stop">{{ t('Stop') }}</button>
     </div>
   </div>
@@ -86,7 +86,14 @@ import { client } from "../protocol/SplaClient";
 import { store } from "../state/store";
 import { uiBus } from "../state/uiBus";
 import { useChat } from "../state/chatContext";
-import { addLocalUserMessage, type ChatSession } from "../state/chatSessions";
+import {
+  addLocalUserMessage,
+  ensureActiveChat,
+  getPendingNewChatDraft,
+  isCreatingNewChat,
+  setPendingNewChatDraft,
+  type ChatSession,
+} from "../state/chatSessions";
 import type { DraftFileAttachment, FileAttachmentDto, FileAttachmentMode } from "../protocol/types";
 import { formatFileSize, imageExtensionMime, isImageFile, readFilePayload } from "../util/files";
 
@@ -94,10 +101,27 @@ const chat = useChat();
 const fileInput = ref<HTMLInputElement>();
 const textareaEl = ref<HTMLTextAreaElement>();
 
-/** Draft and attachments live in the session; an absent session simply has nothing to edit. */
+/** Draft and attachments live in the session; when no chat exists yet, typing/pasting/attaching creates one automatically. */
+const hasUrlChatParam = typeof location !== "undefined" && new URLSearchParams(location.search).has("chat");
+const isTearOffWaiting = computed(() => hasUrlChatParam && !chat.session.value);
+const canCompose = computed(() => store.connected && !isTearOffWaiting.value);
+const creatingChat = computed(() => isCreatingNewChat());
+const placeholderText = computed(() => {
+  if (!store.connected) return t("Connecting to project…");
+  if (!chat.session.value) return t("Start a new chat — type, paste, drop files, or press + (Enter to send)");
+  return t("Message…  (Enter to send, Shift+Enter for newline, drop files or paste images)");
+});
+
 const text = computed({
-  get: () => chat.session.value?.draft ?? "",
-  set: v => { if (chat.session.value) chat.session.value.draft = v; }
+  get: () => chat.session.value ? chat.session.value.draft : getPendingNewChatDraft(),
+  set: v => {
+    if (chat.session.value) {
+      chat.session.value.draft = v;
+    } else if (canCompose.value) {
+      setPendingNewChatDraft(v);
+      if (v.length > 0) void ensureActiveChat().catch(() => {});
+    }
+  }
 });
 const attachments = computed(() => chat.session.value?.attachments ?? []);
 const fileAttachments = computed(() => chat.session.value?.fileAttachments ?? []);
@@ -105,9 +129,8 @@ const fileAttachments = computed(() => chat.session.value?.fileAttachments ?? []
 // The server is the source of truth for "a turn is running": chat.opened carries it, so a window
 // attaching mid-turn shows Stop. Sending no longer implies a turn starts — a message sent while one
 // is already running just queues (PLAN_20260825 wave D) — so this composer stays open for typing and
-// sending regardless of turnActive; only the connection/session state below gates it.
+// sending regardless of turnActive; only the connection state gates it.
 const turnActive = computed(() => !!chat.session.value?.turnActive);
-const ready = computed(() => store.connected && !!chat.session.value);
 
 // Messages enqueued but not yet picked up by a turn are those with kind="user" and no msgId yet.
 // Per-item cancel is a known future gap — the server has no retraction capability yet.
@@ -177,14 +200,25 @@ async function addDocumentFile(file: File, target: ChatSession | undefined, requ
   });
 }
 
-function addPickedFiles(files: FileList | File[], modeHint?: FileAttachmentMode) {
-  // Capture target chat now: reading is async and the user can switch chats before it finishes.
-  const target = chat.session.value;
-  for (const f of files) {
+async function addPickedFiles(files: FileList | File[], modeHint?: FileAttachmentMode) {
+  // Snapshot FileList synchronously before awaiting: resetting <input>.value empties live FileLists.
+  const list = [...files];
+  if (!canCompose.value || !list.length) return;
+
+  let target = chat.session.value;
+  if (!target) {
+    try {
+      target = await ensureActiveChat();
+    } catch {
+      return;
+    }
+  }
+
+  for (const f of list) {
     if (isImageFile(f) && modeHint !== "reference") {
       addImageFile(f, target);
     } else {
-      void addDocumentFile(f, target, modeHint);
+      await addDocumentFile(f, target, modeHint);
     }
   }
 }
@@ -221,11 +255,16 @@ function extractDroppedFiles(dt: DataTransfer | null): File[] {
   }
   return files;
 }
-function onDragEnter(e: DragEvent) { if (hasFiles(e)) dragDepth.value++; }
+function onDragEnter(e: DragEvent) {
+  if (!canCompose.value) return;
+  if (hasFiles(e)) dragDepth.value++;
+}
 function onDragOver(e: DragEvent) {
+  if (!canCompose.value) return;
   if (hasFiles(e) && e.dataTransfer) e.dataTransfer.dropEffect = "copy";
 }
 function onZoneDragOver(e: DragEvent, zone: FileAttachmentMode) {
+  if (!canCompose.value) return;
   hoverZone.value = zone;
   onDragOver(e);
 }
@@ -237,32 +276,74 @@ function onDrop(e: DragEvent) {
   const modeHint = hoverZone.value ?? undefined;
   dragDepth.value = 0;
   hoverZone.value = null;
+  if (!canCompose.value) return;
   const files = extractDroppedFiles(e.dataTransfer);
-  if (files.length) addPickedFiles(files, modeHint);
+  if (files.length) void addPickedFiles(files, modeHint);
 }
 function onDropZone(e: DragEvent, zone: FileAttachmentMode) {
   dragDepth.value = 0;
   hoverZone.value = null;
+  if (!canCompose.value) return;
   const files = extractDroppedFiles(e.dataTransfer);
-  if (files.length) addPickedFiles(files, zone);
+  if (files.length) void addPickedFiles(files, zone);
 }
 
 // A miss — a file dropped anywhere else in the window — would otherwise navigate the whole client
 // away to that file. Swallow it instead; the drop still only lands where a handler above takes it.
 function swallow(e: DragEvent) { if (hasFiles(e)) e.preventDefault(); }
+function extractClipboardFiles(dt: DataTransfer | null): File[] {
+  let files: File[] = [...(dt?.files || [])];
+  if (!files.length) {
+    files = [...(dt?.items || [])]
+      .filter(i => i.kind === "file")
+      .map(i => i.getAsFile())
+      .filter((f): f is File => !!f);
+  }
+  return files;
+}
+function handlePasteData(dt: DataTransfer | null): "files" | "text" | null {
+  const files = extractClipboardFiles(dt);
+  const plainText = dt?.getData("text/plain") ?? "";
+  if (files.length > 0 && (!plainText || files.every(f => isImageFile(f)))) {
+    void addPickedFiles(files);
+    return "files";
+  }
+  return plainText ? "text" : null;
+}
+function onWindowPaste(e: ClipboardEvent) {
+  if (!canCompose.value || e.defaultPrevented) return;
+  const active = document.activeElement as HTMLElement | null;
+  if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable)) {
+    return;
+  }
+  const files = extractClipboardFiles(e.clipboardData);
+  const plainText = e.clipboardData?.getData("text/plain") ?? "";
+  if (files.length > 0 && (!plainText || files.every(f => isImageFile(f)))) {
+    e.preventDefault();
+    void addPickedFiles(files);
+    nextTick(() => textareaEl.value?.focus());
+    return;
+  }
+  if (plainText) {
+    e.preventDefault();
+    text.value = text.value ? text.value + plainText : plainText;
+    nextTick(() => { autosize(); textareaEl.value?.focus(); });
+  }
+}
 document.addEventListener("dragover", swallow);
 document.addEventListener("drop", swallow);
+document.addEventListener("paste", onWindowPaste);
 onUnmounted(() => {
   document.removeEventListener("dragover", swallow);
   document.removeEventListener("drop", swallow);
+  document.removeEventListener("paste", onWindowPaste);
 });
 
 function onPaste(e: ClipboardEvent) {
-  const imgs = [...(e.clipboardData?.items || [])]
-    .filter(i => i.type.startsWith("image/"))
-    .map(i => i.getAsFile())
-    .filter((f): f is File => !!f);
-  if (imgs.length) { e.preventDefault(); addPickedFiles(imgs); }
+  if (!canCompose.value) return;
+  if (handlePasteData(e.clipboardData) === "files") {
+    e.preventDefault();
+  }
 }
 
 /** `/compact` is a client-side command, never a message to the model — see
@@ -274,13 +355,21 @@ function tryCompactCommand(text: string): boolean {
   return true;
 }
 
-function send() {
-  const s = chat.session.value;
-  if (!s) return;
-  const text = s.draft.trim();
-  if (!text && !s.attachments.length && !s.fileAttachments.length) return;
+async function send() {
+  if (!canCompose.value) return;
+  let s = chat.session.value;
+  if (!s) {
+    if (!getPendingNewChatDraft().trim()) return;
+    try {
+      s = await ensureActiveChat();
+    } catch {
+      return;
+    }
+  }
+  const msgText = s.draft.trim();
+  if (!msgText && !s.attachments.length && !s.fileAttachments.length) return;
 
-  if (!s.attachments.length && !s.fileAttachments.length && tryCompactCommand(text)) {
+  if (!s.attachments.length && !s.fileAttachments.length && tryCompactCommand(msgText)) {
     s.draft = "";
     nextTick(() => { resetSize(); textareaEl.value?.focus(); });
     return;
@@ -304,12 +393,13 @@ function send() {
     mode: f.mode,
   }));
 
-  addLocalUserMessage(s, text, images, optimisticFiles);
+  addLocalUserMessage(s, msgText, images, optimisticFiles);
   s.draft = "";
   s.attachments = [];
   s.fileAttachments = [];
-  chat.send("chat.send", {
-    text,
+  client.send("chat.send", {
+    chatId: s.chatId,
+    text: msgText,
     images,
     ...(wireFiles.length ? { files: wireFiles } : {}),
   });
@@ -328,7 +418,7 @@ const offComposerSet = uiBus.on("composer.set", p => {
 });
 
 // The input becoming usable again is the moment to put the caret back in it.
-watch(ready, on => { if (on) nextTick(() => textareaEl.value?.focus()); });
+watch(canCompose, on => { if (on) nextTick(() => textareaEl.value?.focus()); });
 
 onUnmounted(offComposerSet);
 </script>

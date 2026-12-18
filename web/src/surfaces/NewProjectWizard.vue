@@ -96,21 +96,33 @@
             <button type="button" class="wiz-btn-sm" @click="selectAllCaps(false)">{{ t('Disable all') }}</button>
           </div>
         </div>
-        <div class="wiz-list">
-          <label v-for="cap in catalog?.capabilities || []" :key="cap.id" class="wiz-option">
-            <input
-              type="checkbox"
-              :checked="enabledCaps.has(cap.id)"
-              @change="toggleCap(cap.id, ($event.target as HTMLInputElement).checked)"
-            >
-            <div class="wiz-opt-main">
-              <div class="wiz-opt-title">{{ cap.id }}</div>
-              <div class="wiz-opt-desc">{{ cap.description }}</div>
-              <div v-if="cap.requires.length" class="wiz-opt-req">
-                {{ t('requires:') }} {{ cap.requires.join(', ') }}
-              </div>
+        <div class="wiz-groups">
+          <div v-for="group in groupedCapabilities" :key="group.id" class="wiz-group">
+            <div class="wiz-group-title">{{ group.title }}</div>
+            <div class="wiz-list">
+              <label v-for="cap in group.items" :key="cap.id" class="wiz-option">
+                <input
+                  type="checkbox"
+                  :checked="enabledCaps.has(cap.id)"
+                  @change="toggleCap(cap.id, ($event.target as HTMLInputElement).checked)"
+                >
+                <div class="wiz-opt-main">
+                  <div class="wiz-opt-title">
+                    {{ builtinTitleFor(cap.id) }}
+                    <code class="wiz-cap-id">{{ cap.id }}</code>
+                  </div>
+                  <div v-if="cap.description" class="wiz-opt-desc">
+                    <template v-for="(line, i) in cap.description.split('\n')" :key="i">
+                      <span :class="{ 'wiz-opt-tools': i > 0 }">{{ i === 0 ? t(line) : line }}</span><br v-if="i < cap.description.split('\n').length - 1">
+                    </template>
+                  </div>
+                  <div v-if="cap.requires.length" class="wiz-opt-req">
+                    {{ t('requires:') }} {{ cap.requires.join(', ') }}
+                  </div>
+                </div>
+              </label>
             </div>
-          </label>
+          </div>
         </div>
       </div>
 
@@ -132,8 +144,11 @@
               @change="togglePlugin(pl.id, ($event.target as HTMLInputElement).checked)"
             >
             <div class="wiz-opt-main">
-              <div class="wiz-opt-title">{{ pl.name }} <span class="wiz-muted">({{ pl.id }})</span></div>
-              <div v-if="pl.description" class="wiz-opt-desc">{{ pl.description }}</div>
+              <div class="wiz-opt-title">
+                {{ pl.name }}
+                <span v-if="pl.name !== pl.id" class="wiz-muted">({{ pl.id }})</span>
+              </div>
+              <div v-if="pl.description" class="wiz-opt-desc">{{ t(pl.description) }}</div>
             </div>
           </label>
         </div>
@@ -196,6 +211,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { t } from "../i18n";
+import { builtinTitleFor, groupBuiltinCapabilities } from "../util/capabilityMeta";
 import {
   registryClient,
   type BrowseDirsResult,
@@ -231,6 +247,7 @@ const targetCheck = ref<BrowseDirsResult | null>(null);
 const enabledCaps = ref<Set<string>>(new Set());
 const enabledPlugins = ref<Set<string>>(new Set());
 const defaultModelId = ref("");
+const groupedCapabilities = computed(() => groupBuiltinCapabilities(catalog.value?.capabilities || []));
 
 const embedded = typeof window !== "undefined" && !!window.chrome?.webview;
 
@@ -538,6 +555,15 @@ async function finish() {
   color: var(--accent);
 }
 .wiz-list { display: flex; flex-direction: column; gap: 6px; }
+.wiz-groups { display: flex; flex-direction: column; gap: 12px; }
+.wiz-group { display: flex; flex-direction: column; gap: 6px; }
+.wiz-group-title {
+  font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--muted);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); padding-bottom: 2px;
+}
+.wiz-cap-id { font-family: var(--mono); font-size: var(--fs-xs); font-weight: 400; color: var(--muted); margin-left: 4px; }
+.wiz-opt-tools { font-family: var(--mono); opacity: .9; }
 .wiz-option {
   display: flex;
   align-items: flex-start;

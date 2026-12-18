@@ -5,7 +5,27 @@
 -->
 <template>
   <div id="main" class="chat-surface">
-    <div id="log"><div class="center-col"><ChatLog /></div></div>
+    <div id="log">
+      <div class="center-col">
+        <ChatLog v-if="chatId" />
+        <div v-else class="chat-empty">
+          <template v-if="!store.connected">
+            <div class="chat-empty-title">{{ t('Connecting to project…') }}</div>
+          </template>
+          <template v-else>
+            <div class="chat-empty-title">
+              {{ store.chats.length > 0 ? t('No chat selected') : t('No chats in this project yet') }}
+            </div>
+            <div class="chat-empty-sub">
+              {{ t('Type, paste, or attach files below to start a new chat automatically.') }}
+            </div>
+            <button type="button" class="chat-empty-btn" @click="startNewChat">
+              {{ t('+ New Chat') }}
+            </button>
+          </template>
+        </div>
+      </div>
+    </div>
     <TaskPanel />
     <!-- A read-only surface loses the composer AND the status bar: the latter is entirely settings
          for the next turn (mode, model, temperature, reasoning, skills, tool sets), and there is no
@@ -39,7 +59,7 @@ import WidthRail from "./WidthRail.vue";
 // needs the panel visible in the ordinary chat window, not behind a URL nobody would guess.
 import TaskPanel from "./TaskPanel.vue";
 import { store } from "../state/store";
-import { focusSession, peekSession } from "../state/chatSessions";
+import { ensureActiveChat, focusSession, peekSession } from "../state/chatSessions";
 import { findChat } from "../state/chatTree";
 import { provideChat } from "../state/chatContext";
 import { client } from "../protocol/SplaClient";
@@ -78,6 +98,10 @@ const readOnlyReason = computed(() =>
 // rather than inside the computed that reads the session.
 watch(chatId, id => { if (id) focusSession(id); }, { immediate: true });
 
+function startNewChat() {
+  void ensureActiveChat().catch(() => {});
+}
+
 provideChat({
   chatId,
   session,
@@ -98,4 +122,30 @@ provideChat({
   color: var(--muted);
   font-size: 12px;
 }
+
+.chat-empty {
+  margin: 48px auto;
+  padding: 20px 24px;
+  max-width: 460px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+}
+.chat-empty-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.chat-empty-sub { font-size: var(--fs-sm); color: var(--muted); line-height: 1.45; }
+.chat-empty-btn {
+  margin-top: 4px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 6px 14px;
+  font-weight: 600;
+}
+.chat-empty-btn:hover { background: var(--accent); color: var(--accent-contrast); }
 </style>

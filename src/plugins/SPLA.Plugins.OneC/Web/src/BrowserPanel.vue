@@ -52,7 +52,7 @@
         <div class="onec-row">
           <input v-model="rebuildPath" class="onec-grow" :placeholder="t('e.g. configuration/')" spellcheck="false" />
           <button :disabled="rebuilding || !rebuildPath.trim()" @click="rebuildIndex">
-            {{ rebuilding ? "Building…" : "Build" }}
+            {{ rebuilding ? t('Building…') : t('Build') }}
           </button>
         </div>
       </section>
@@ -61,7 +61,7 @@
     <main class="onec-main onec-card">
       <header class="onec-object-header">
         <div>
-          <strong>{{ selected?.fullName || "Choose an object" }}</strong>
+          <strong>{{ selected?.fullName || t('Choose an object') }}</strong>
           <span v-if="selected" class="onec-kind">{{ selected.kind }}</span>
         </div>
         <div class="onec-graph-controls">
@@ -73,7 +73,7 @@
           <label>{{ t('Depth') }} <input v-model.number="depth" type="number" min="1" max="8" /></label>
           <label>{{ t('Edges') }} <input v-model.number="limit" type="number" min="1" max="1000" step="25" /></label>
           <button :disabled="!selected || graphLoading" @click="loadGraph">
-            {{ graphLoading ? "Loading…" : "Show graph" }}
+            {{ graphLoading ? t('Loading…') : t('Show graph') }}
           </button>
         </div>
       </header>
@@ -181,7 +181,7 @@ const graphMode = ref("dependencies");
 const depth = ref(2);
 const limit = ref(250);
 const graphLoading = ref(false);
-const graphStatus = ref("Select an object and load a graph.");
+const graphStatus = ref(t("Select an object and load a graph."));
 const graphSummary = ref<GraphSummaryDto | null>(null);
 const graphElement = ref<HTMLElement | null>(null);
 let graph: Core | null = null;
@@ -243,7 +243,7 @@ async function selectObject(fullName: string) {
   try {
     selected.value = await action<ObjectDto | null>("object", { fullName });
     graphSummary.value = null;
-    graphStatus.value = selected.value ? "Choose a graph mode." : "The selected object no longer exists.";
+    graphStatus.value = selected.value ? t("Choose a graph mode.") : t("The selected object no longer exists.");
     graph?.elements().remove();
   } catch (error) {
     setStatus(`Unable to load the object: ${message(error)}`, true);
@@ -261,7 +261,7 @@ async function loadGraph() {
       limit: limit.value
     });
     graphSummary.value = result.summary;
-    graphStatus.value = result.nodes.length ? "" : "No graph data was found for this object.";
+    graphStatus.value = result.nodes.length ? "" : t("No graph data was found for this object.");
     renderGraph(result);
   } catch (error) {
     graphStatus.value = `Graph failed: ${message(error)}`;

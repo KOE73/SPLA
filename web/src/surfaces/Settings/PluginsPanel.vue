@@ -9,8 +9,14 @@
                 @update:open="toggle(pl.id)" :data-plugin-id="pl.id">
         <template #title>
           <input type="checkbox" v-model="pl.enabled" @click.stop>
-          <b class="pl-name">{{ pl.name || pl.id }}</b>
-          <span class="ver">{{ pl.version || "" }} · {{ pl.id }}</span>
+          <div class="pl-head-main">
+            <div class="pl-head-line">
+              <b class="pl-name">{{ pl.name || pl.id }}</b>
+              <span v-if="pl.version" class="ver">{{ pl.version }}</span>
+              <span v-if="pl.name && pl.name !== pl.id" class="ver">· {{ pl.id }}</span>
+            </div>
+            <div v-if="pl.description" class="pl-desc">{{ t(pl.description) }}</div>
+          </div>
         </template>
         <!-- A refusal to load is not an action, but it belongs where the eye already looks for the
              row's verdict — the right end — and the card has no other place for it. -->
@@ -123,7 +129,10 @@ defineExpose({ save });
 /* .pl-list/.pl-card/.pl-row/.pl-body/.chev/.pl-sum are gone — ListPanel/ListCard (app.css) draw the
    list, the card, the caret and the collapsed summary; only content specific to a plugin row stays
    here. */
+.pl-head-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pl-head-line { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .pl-name { font-size: var(--fs-sm); }
 .ver { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); }
+.pl-desc { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); white-space: normal; }
 .state { font-size: var(--fs-xs); color: var(--danger, #f85149); }
 </style>

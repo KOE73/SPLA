@@ -74,8 +74,8 @@
               class="tree-project"
               :class="{ missing: !p.exists, active: p.projectId === activeProjectId }"
             >
-              <div class="tree-proj-row" @click="toggleExpand(p)">
-                <span class="tree-caret">{{ isExpanded(p.projectId) ? '▾' : '▸' }}</span>
+              <div class="tree-proj-row" @click="selectProject(p)">
+                <span class="tree-caret" @click.stop="toggleExpand(p)">{{ isExpanded(p.projectId) ? '▾' : '▸' }}</span>
                 <span class="dot" :class="projectDotClass(p)"></span>
                 <span class="tree-proj-name" :title="p.projectId">
                   {{ p.isScratchpad ? '📝 ' + (p.name || p.projectId) : (p.name || p.projectId) }}
@@ -395,6 +395,15 @@ async function connectToProject(projectId: string): Promise<boolean> {
     }, 35000);
     client.switchEndpoint(wsUrl);
   });
+}
+
+async function selectProject(p: KnownProject) {
+  if (!p.exists) {
+    toggleExpand(p);
+    return;
+  }
+  expandedProjects.value = { ...expandedProjects.value, [p.projectId]: true };
+  await connectToProject(p.projectId);
 }
 
 async function selectProjectChat(p: KnownProject, chatId: string) {

@@ -3,16 +3,16 @@
     <div class="docs-section">
       <div class="docs-header">
         <span class="docs-title">{{ t('Chat documents') }}</span>
-        <span v-if="!chatId" class="docs-hint">{{ t('Open a chat to manage its documents') }}</span>
+        <span v-if="!store.connected" class="docs-hint">{{ t('Connecting to project…') }}</span>
         <button v-else class="btn-mini" @click="pickUpload('chat')">+ {{ t('Upload') }}</button>
       </div>
       <div
-        v-if="chatId"
+        v-if="store.connected"
         class="docs-drop"
         @dragover.prevent
         @drop.prevent="onDrop($event, 'chat')"
       >
-        <div v-if="!chatDocs.length" class="docs-empty">{{ t('No documents in this chat yet. Drop files here.') }}</div>
+        <div v-if="!chatDocs.length" class="docs-empty">{{ chatId ? t('No documents in this chat yet. Drop files here.') : t('Drop files here to start a new chat with them.') }}</div>
         <div v-for="doc in chatDocs" :key="doc.uri" class="doc-row">
           <div class="doc-main">
             <span class="doc-name" :title="doc.uri">{{ doc.name }}</span>
@@ -63,7 +63,7 @@ import { t } from "../i18n";
 import { client } from "../protocol/SplaClient";
 import type { AttachmentItemDto, AttachmentsResultPayload } from "../protocol/types";
 import { store } from "../state/store";
-import { sessionFor } from "../state/chatSessions";
+import { ensureActiveChat, sessionFor } from "../state/chatSessions";
 import { formatFileSize, readFilePayload } from "../util/files";
 
 const chatId = computed(() => store.currentChat);
@@ -98,12 +98,20 @@ function pickUpload(scope: "chat" | "project") {
 }
 
 async function uploadFiles(files: FileList | File[], scope: "chat" | "project") {
-  if (scope === "chat" && !chatId.value) return;
+  let targetChatId = chatId.value;
+  if (scope === "chat" && !targetChatId) {
+    try {
+      targetChatId = (await ensureActiveChat()).chatId;
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e);
+      return;
+    }
+  }
   for (const file of files) {
     try {
       const payload = await readFilePayload(file);
       const res = await client.invoke<AttachmentsResultPayload>("attachments.put", {
-        chatId: scope === "chat" ? chatId.value || undefined : undefined,
+        chatId: scope === "chat" ? targetChatId || undefined : undefined,
         scope,
         name: payload.name,
         contentType: payload.contentType,
@@ -140,15 +148,19 @@ async function removeDoc(scope: "chat" | "project", doc: AttachmentItemDto) {
   }
 }
 
-function insertUri(uri: string) {
+async function insertUri(uri: string) {
   const id = chatId.value;
-  if (!id) {
+  if (!id && !store.connected) {
     navigator.clipboard?.writeText(uri).catch(() => {});
     return;
   }
-  const s = sessionFor(id);
-  const sep = s.draft && !/\s$/.test(s.draft) ? " " : "";
-  s.draft = s.draft + sep + uri + " ";
+  try {
+    const s = id ? sessionFor(id) : await ensureActiveChat();
+    const sep = s.draft && !/\s$/.test(s.draft) ? " " : "";
+    s.draft = s.draft + sep + uri + " ";
+  } catch {
+    navigator.clipboard?.writeText(uri).catch(() => {});
+  }
 }
 
 const offUser = client.on("user.message", () => { void refresh(); });

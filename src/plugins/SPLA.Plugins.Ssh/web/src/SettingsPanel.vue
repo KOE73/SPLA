@@ -218,7 +218,7 @@ defineExpose({ toJson });
 .muted { color: var(--muted, #888); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .grow { flex: 1; }
-.w-label { width: 80px; }
+.w-label { width: 98px; flex-shrink: 0; }
 .w-70 { width: 70px; } .w-120 { width: 120px; } .w-180 { width: 180px; } .w-260 { width: 260px; }
 .chk { cursor: pointer; }
 .chk input { height: auto; }

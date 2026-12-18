@@ -7,7 +7,16 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { client } from "../protocol/SplaClient";
-import { forgetAllSessions, openChat, peekSession, sessionFor } from "./chatSessions";
+import { store } from "./store";
+import {
+  ensureActiveChat,
+  forgetAllSessions,
+  getPendingNewChatDraft,
+  openChat,
+  peekSession,
+  sessionFor,
+  setPendingNewChatDraft,
+} from "./chatSessions";
 import type { Envelope } from "../protocol/types";
 
 function feed(type: string, chatId: string | undefined, payload: unknown, requestId?: string) {
@@ -538,5 +547,52 @@ describe("chat sessions", () => {
     const types = send.mock.calls.map(c => c[0]);
     send.mockRestore();
     expect(types).toContain("chat.open");
+  });
+
+  it("auto-creates a chat once and carries pending draft into the opened session", async () => {
+    store.connected = true;
+    store.currentChat = null;
+    setPendingNewChatDraft("Проверь файл");
+    expect(getPendingNewChatDraft()).toBe("Проверь файл");
+
+    const send = vi.spyOn(client, "send").mockReturnValue(true);
+    const p1 = ensureActiveChat();
+    const p2 = ensureActiveChat();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith("chat.new", { title: null });
+    send.mockRestore();
+
+    feed("chat.opened", "C-AUTO", { chatId: "C-AUTO", messages: [], mode: "Research", modelId: "m1", toolSets: [] });
+    const [s1, s2] = await Promise.all([p1, p2]);
+    expect(s1.chatId).toBe("C-AUTO");
+    expect(s2.chatId).toBe("C-AUTO");
+    expect(store.currentChat).toBe("C-AUTO");
+    expect(s1.draft).toBe("Проверь файл");
+    expect(getPendingNewChatDraft()).toBe("");
+
+    // Calling again while an open writable chat exists does not emit chat.new.
+    const send2 = vi.spyOn(client, "send").mockReturnValue(true);
+    const s3 = await ensureActiveChat();
+    expect(s3.chatId).toBe("C-AUTO");
+    expect(send2).not.toHaveBeenCalled();
+    send2.mockRestore();
+
+    store.currentChat = null;
+    store.connected = false;
+  });
+
+  it("clears pending new-chat draft and rejects in-flight ensureActiveChat on forgetAllSessions", async () => {
+    store.connected = true;
+    store.currentChat = null;
+    setPendingNewChatDraft("черновик");
+
+    const send = vi.spyOn(client, "send").mockReturnValue(true);
+    const pending = ensureActiveChat();
+    send.mockRestore();
+
+    forgetAllSessions();
+    expect(getPendingNewChatDraft()).toBe("");
+    await expect(pending).rejects.toThrow("Session reset");
+    store.connected = false;
   });
 });
