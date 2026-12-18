@@ -289,15 +289,49 @@ internal sealed class ChatHandlers : IMessageHandler
         // drain picks it up on its next loop iteration, or the pump starts the next turn the instant this
         // one's gate frees up). No more direct StartTurn call — that made "who begins a turn" a fact only a
         // live connection could produce, which is exactly the coupling this wave removes.
+        List<SPLA.Domain.Models.FileAttachment>? liveFiles = null;
+        List<SPLA.Domain.Models.ChatSessionFile>? storedFiles = null;
+        if (p.Files is { Count: > 0 })
+        {
+            var incoming = new List<SPLA.Runtime.IncomingFileAttachment>(p.Files.Count);
+            foreach (var f in p.Files)
+            {
+                if (string.IsNullOrWhiteSpace(f.Name)) continue;
+                byte[] bytes;
+                try
+                {
+                    bytes = string.IsNullOrEmpty(f.ContentBase64) ? [] : Convert.FromBase64String(f.ContentBase64);
+                }
+                catch (FormatException)
+                {
+                    await ctx.Send(MessageTypes.Error, new ErrorPayload
+                    {
+                        Message = $"Invalid base64 payload for attachment '{f.Name}'."
+                    });
+                    return;
+                }
+                var mode = string.Equals(f.Mode, "inline", StringComparison.OrdinalIgnoreCase)
+                    ? SPLA.Domain.Models.FileAttachmentMode.Inline
+                    : SPLA.Domain.Models.FileAttachmentMode.Reference;
+                incoming.Add(new SPLA.Runtime.IncomingFileAttachment(f.Name, bytes, f.ContentType, mode));
+            }
+            if (incoming.Count > 0)
+                (liveFiles, storedFiles) = chat.StoreIncomingFiles(incoming);
+        }
+
         chat.NoteHumanMessage();
-        chat.Inbox.Enqueue(new ChatMessage
+        var userMsg = new ChatMessage
         {
             Role = ChatRole.User,
-            Content = p.Text,
+            Content = p.Text ?? string.Empty,
             Images = p.Images is { Count: > 0 }
                 ? p.Images.Select(i => new ImageAttachment(i.Url, i.Label)).ToList()
-                : null
-        }, InboxItemKind.Human);
+                : null,
+            Files = liveFiles is { Count: > 0 } ? liveFiles : null
+        };
+        if (storedFiles is { Count: > 0 })
+            chat.BindAttachedFiles(userMsg, storedFiles);
+        chat.Inbox.Enqueue(userMsg, InboxItemKind.Human);
     }
 
     private static async Task Settings(RequestContext ctx)

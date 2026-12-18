@@ -50,6 +50,14 @@ public class ChatMessage
     public List<ImageAttachment>? Images { get; set; }
 
     /// <summary>
+    /// Optional arbitrary files attached to a user message (CSV, XML, RDL, DOCX, binaries, etc.).
+    /// Each attachment always lives under <c>attachment://chat/&lt;chatId&gt;/...</c>; inline ones
+    /// also carry <see cref="FileAttachment.InlineText"/> so the model receives their content directly.
+    /// Null/empty for messages with no attached files.
+    /// </summary>
+    public List<FileAttachment>? Files { get; set; }
+
+    /// <summary>
     /// Separate chain-of-thought / reasoning text emitted by reasoning models
     /// (OpenAI <c>reasoning_content</c> field, or stripped from inline &lt;think&gt; tags).
     /// Null/empty when the model did not reason or reasoning was not exposed.

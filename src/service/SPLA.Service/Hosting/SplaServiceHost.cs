@@ -343,6 +343,28 @@ public sealed class SplaServiceHost
                 : Results.NotFound();
         });
 
+        // Persisted arbitrary attachments (chat-scoped or project-scoped). Served read-only with a
+        // filename-sanitized lookup and forced attachment disposition.
+        app.MapGet("/attachment/chat/{chatId}/{file}", (string chatId, string file, string? project) =>
+        {
+            var runtime = registry.Open(project).Runtime;
+            var hit = SPLA.Domain.Resources.AttachmentStore.Read(
+                runtime.Settings.Project, SPLA.Domain.Resources.AttachmentScope.Chat, chatId, file);
+            return hit is { } h
+                ? Results.File(h.Bytes, h.ContentType, fileDownloadName: h.SafeName)
+                : Results.NotFound();
+        });
+
+        app.MapGet("/attachment/project/{file}", (string file, string? project) =>
+        {
+            var runtime = registry.Open(project).Runtime;
+            var hit = SPLA.Domain.Resources.AttachmentStore.Read(
+                runtime.Settings.Project, SPLA.Domain.Resources.AttachmentScope.Project, null, file);
+            return hit is { } h
+                ? Results.File(h.Bytes, h.ContentType, fileDownloadName: h.SafeName)
+                : Results.NotFound();
+        });
+
         // Plugin-contributed web settings UI — served straight from each plugin's own directory
         // (see PluginMeta.WebSettingsEntry). The host never builds or knows the content of these
         // files; it only resolves pluginId → directory and streams whatever is there. Plugins are

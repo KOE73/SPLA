@@ -42,6 +42,10 @@ public sealed class ChatMessageDto
     /// freshly sent message), each with the name it was sent under. Null when the message has none.</summary>
     public List<ImageDto>? Images { get; set; }
 
+    /// <summary>Arbitrary files attached to this message (metadata + <c>attachment://</c> URI + HTTP
+    /// download URL). Null when the message has none.</summary>
+    public List<FileAttachmentDto>? Files { get; set; }
+
     /// <summary>Generations the repetition guard threw away before this message was produced. Only
     /// present when the project had <c>agent: save_attempts</c> on at save time — see
     /// <see cref="AgentSettingsPayload.SaveAttempts"/>. Null/empty for the overwhelming majority of
@@ -280,6 +284,32 @@ public sealed class ChatSendPayload
     /// <summary>Optional attached images as data URLs (data:image/png;base64,…) for vision models,
     /// each with the name the model should know it by.</summary>
     public List<ImageDto>? Images { get; set; }
+
+    /// <summary>Optional arbitrary file attachments uploaded with the message.</summary>
+    public List<FileAttachmentInputDto>? Files { get; set; }
+}
+
+/// <summary>Inbound attached file sent with <see cref="ChatSendPayload"/> or <see cref="AttachmentsPutPayload"/>.</summary>
+public sealed class FileAttachmentInputDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string? ContentType { get; set; }
+    /// <summary>Base64-encoded file bytes (or raw UTF-8 text when <see cref="Encoding"/> is <c>"utf8"</c>).</summary>
+    public string ContentBase64 { get; set; } = string.Empty;
+    /// <summary><c>"inline"</c> or <c>"reference"</c> (default).</summary>
+    public string Mode { get; set; } = "reference";
+}
+
+/// <summary>Attached file metadata projected onto wire messages.</summary>
+public sealed class FileAttachmentDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string Uri { get; set; } = string.Empty;
+    public string ContentType { get; set; } = "application/octet-stream";
+    public long Size { get; set; }
+    /// <summary><c>"inline"</c> or <c>"reference"</c>.</summary>
+    public string Mode { get; set; } = "reference";
+    public string? Url { get; set; }
 }
 
 /// <summary>One image on the wire: where the picture is, and what it is called. The name is what a
@@ -1485,6 +1515,9 @@ public sealed class UserMessagePayload
     /// ("← from &lt;PeerFrom&gt;") instead of an ordinary human bubble the instant it lands, rather than
     /// only after the chat is next reopened.</summary>
     public string? PeerFrom { get; set; }
+
+    /// <summary>Arbitrary files attached to this message, if any.</summary>
+    public List<FileAttachmentDto>? Files { get; set; }
 }
 
 public sealed class AssistantMessagePayload
@@ -2229,5 +2262,55 @@ public sealed class SecretListResultPayload
     public List<SecretEntryDto> Project { get; set; } = [];
     public List<SecretEntryDto> Shared { get; set; } = [];
     public bool ProjectOpen { get; set; }
+    public string? Error { get; set; }
+}
+
+/// <summary><see cref="MessageTypes.AttachmentsList"/> — lists attachments for chat and/or project scope.</summary>
+public sealed class AttachmentsListPayload
+{
+    public string? ChatId { get; set; }
+    /// <summary><c>"chat"</c>, <c>"project"</c>, or <c>"all"</c> (default).</summary>
+    public string? Scope { get; set; }
+}
+
+/// <summary><see cref="MessageTypes.AttachmentsPut"/> — uploads a file into chat or project attachment storage.</summary>
+public sealed class AttachmentsPutPayload
+{
+    public string? ChatId { get; set; }
+    /// <summary><c>"chat"</c> or <c>"project"</c>.</summary>
+    public string Scope { get; set; } = "chat";
+    public string Name { get; set; } = string.Empty;
+    public string? ContentType { get; set; }
+    public string ContentBase64 { get; set; } = string.Empty;
+}
+
+/// <summary><see cref="MessageTypes.AttachmentsDelete"/> — removes a file from chat or project attachment storage.</summary>
+public sealed class AttachmentsDeletePayload
+{
+    public string? ChatId { get; set; }
+    /// <summary><c>"chat"</c> or <c>"project"</c>.</summary>
+    public string Scope { get; set; } = "chat";
+    public string File { get; set; } = string.Empty;
+}
+
+/// <summary>One stored attachment returned by <see cref="MessageTypes.AttachmentsResult"/>.</summary>
+public sealed class AttachmentItemDto
+{
+    /// <summary><c>"chat"</c> or <c>"project"</c>.</summary>
+    public string Scope { get; set; } = string.Empty;
+    public string? ChatId { get; set; }
+    public string File { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Uri { get; set; } = string.Empty;
+    public string ContentType { get; set; } = "application/octet-stream";
+    public long Size { get; set; }
+    public string Url { get; set; } = string.Empty;
+}
+
+/// <summary><see cref="MessageTypes.AttachmentsResult"/> — current attachments after list/put/delete.</summary>
+public sealed class AttachmentsResultPayload
+{
+    public List<AttachmentItemDto> Chat { get; set; } = [];
+    public List<AttachmentItemDto> Project { get; set; } = [];
     public string? Error { get; set; }
 }

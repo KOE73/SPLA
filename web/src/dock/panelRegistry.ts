@@ -15,12 +15,12 @@ import type { PluginDto } from "../protocol/types";
 export type PanelKind = string;
 
 /** Kinds built into the shell. Plugin kinds are "plugin:<id>" and are added at runtime. */
-export const builtInKinds = ["chat", "workspace", "ssh", "debug", "wire", "sessions"] as const;
+export const builtInKinds = ["chat", "workspace", "documents", "ssh", "debug", "wire", "sessions"] as const;
 
 // Which panels are tools (everything the top strip can open/hide). Chat is the always-present base.
 // Reactive: registerPluginPanels appends to it when plugins.result arrives.
 export const toolKinds = reactive<PanelKind[]>(
-  ["workspace", "ssh", "debug", "wire", "sessions"]);
+  ["workspace", "documents", "ssh", "debug", "wire", "sessions"]);
 
 export interface PanelDefinition {
   id: string;
@@ -49,6 +49,7 @@ export interface PanelDefinition {
 export const panelCatalog = reactive<Record<PanelKind, PanelDefinition>>({
   chat: { id: "chat", kind: "chat", title: "Chat", icon: "💬", iconName: "workspace", singleton: true, protected: true, minimumWidth: 320 },
   workspace: { id: "workspace", kind: "workspace", title: "Workspace", icon: "◫", iconName: "workspace", singleton: true, protected: false },
+  documents: { id: "documents", kind: "documents", title: "Documents", icon: "📎", singleton: true, protected: false, defaultWidth: 340 },
   // NOT a singleton: each SSH terminal is its own panel (id "ssh:<host>:<n>", host in params) —
   // the operator routinely holds several sessions to the same or different hosts.
   ssh: { id: "ssh", kind: "ssh", title: "SSH", icon: "⌨", iconName: "ssh", singleton: false, protected: false, defaultWidth: 480 },

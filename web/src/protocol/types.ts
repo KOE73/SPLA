@@ -26,6 +26,46 @@ export interface ImageRef {
   label?: string;
 }
 
+export type FileAttachmentMode = "inline" | "reference";
+
+export interface FileAttachmentInput {
+  name: string;
+  contentType?: string;
+  contentBase64: string;
+  mode: FileAttachmentMode;
+}
+
+export interface DraftFileAttachment extends FileAttachmentInput {
+  size: number;
+  isText: boolean;
+}
+
+export interface FileAttachmentDto {
+  name: string;
+  uri: string;
+  contentType: string;
+  size: number;
+  mode: FileAttachmentMode;
+  url?: string;
+}
+
+export interface AttachmentItemDto {
+  scope: "chat" | "project";
+  chatId?: string;
+  file: string;
+  name: string;
+  uri: string;
+  contentType: string;
+  size: number;
+  url: string;
+}
+
+export interface AttachmentsResultPayload {
+  chat: AttachmentItemDto[];
+  project: AttachmentItemDto[];
+  error?: string;
+}
+
 export interface ChatMessage {
   msgId?: string;
   role: "user" | "assistant" | "tool";
@@ -34,6 +74,7 @@ export interface ChatMessage {
   /** ISO-8601 UTC creation time; absent on chats saved before timestamps existed. */
   createdAt?: string;
   images?: ImageRef[];
+  files?: FileAttachmentDto[];
   toolCalls?: ToolCallDto[];
   toolCallId?: string;
   /** Generations the repetition guard threw away before this message was produced. Only present
@@ -1003,7 +1044,7 @@ export interface ServerEvents {
   "assistant.message": { msgIndex: number; message: ChatMessage };
   /** User message accepted by the server. Text is present so server-initiated turns can render
    * without a local echo; ordinary composer turns use it only as a fallback. */
-  "user.message": { msgId: string; createdAt?: string; text?: string; peerFrom?: string };
+  "user.message": { msgId: string; createdAt?: string; text?: string; peerFrom?: string; files?: FileAttachmentDto[] };
   "turn.complete": { cancelled?: boolean; error?: string; activeSkillId?: string | null };
   /** A chat's active skill changed — after an explicit unload. */
   "chat.skill.state": { chatId: string; activeSkillId?: string | null };
@@ -1052,7 +1093,8 @@ export interface ServerEvents {
   "schema.result": SchemaResultPayload;
   "debug.snapshot": DebugSnapshotPayload;
   "debug.blob.result": DebugBlobResultPayload;
-  "local.userMsg": { text: string; images?: ImageRef[] };
+  "local.userMsg": { text: string; images?: ImageRef[]; files?: FileAttachmentDto[] };
+  "attachments.result": AttachmentsResultPayload;
   "project.list.result": ProjectListResultPayload;
   "project.context": ProjectContextPayload;
   // Live SSH terminal (phase B)

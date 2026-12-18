@@ -11,26 +11,63 @@
     @dragleave="onDragLeave"
     @drop.prevent="onDrop"
   >
-    <div v-if="dragging" class="drop-hint">{{ t('Drop images here') }}</div>
-    <div id="attachments">
+    <div v-if="dragging" class="drop-zones">
+      <div
+        class="drop-zone"
+        :class="{ over: hoverZone === 'inline' }"
+        @dragenter.prevent="hoverZone = 'inline'"
+        @dragover.prevent="onZoneDragOver($event, 'inline')"
+        @drop.prevent.stop="onDropZone($event, 'inline')"
+      >
+        <div class="drop-title">{{ t('Drop inline (into message)') }}</div>
+        <div class="drop-sub">{{ t('Text goes directly into prompt; images as vision') }}</div>
+      </div>
+      <div
+        class="drop-zone"
+        :class="{ over: hoverZone === 'reference' }"
+        @dragenter.prevent="hoverZone = 'reference'"
+        @dragover.prevent="onZoneDragOver($event, 'reference')"
+        @drop.prevent.stop="onDropZone($event, 'reference')"
+      >
+        <div class="drop-title">{{ t('Drop as document (attachment://)') }}</div>
+        <div class="drop-sub">{{ t('Stored as chat resource; saves prompt context') }}</div>
+      </div>
+    </div>
+    <div v-if="attachments.length" id="attachments">
       <div v-for="(img, i) in attachments" :key="i" class="thumb" :title="img.label">
         <img :src="img.url">
         <div v-if="img.label" class="thumb-label">{{ img.label }}</div>
         <button class="rm" @click="attachments.splice(i, 1)">✕</button>
       </div>
     </div>
+    <div v-if="fileAttachments.length" class="file-attachments">
+      <div v-for="(f, i) in fileAttachments" :key="f.name + ':' + i" class="file-chip">
+        <span class="file-icon">📄</span>
+        <span class="file-name" :title="`${f.name} (${f.contentType})`">{{ f.name }}</span>
+        <span class="file-size">{{ formatFileSize(f.size) }}</span>
+        <button
+          type="button"
+          class="file-mode"
+          :class="{ inline: f.mode === 'inline', ref: f.mode === 'reference' }"
+          :disabled="!f.isText"
+          :title="f.isText ? t('Click to toggle inline / attachment://') : t('Binary files are sent as attachment:// references')"
+          @click="toggleFileMode(f)"
+        >{{ f.mode === 'inline' ? t('inline') : 'attachment://' }}</button>
+        <button type="button" class="file-rm" @click="fileAttachments.splice(i, 1)">✕</button>
+      </div>
+    </div>
     <div v-if="queuedCount > 0" class="queued-chip" :title="`${queuedCount} message(s) waiting to be picked up`">
       {{ queuedCount }} queued
     </div>
     <div class="row">
-      <button class="icon-btn" :title="t('Attach image')" @click="fileInput?.click()">+</button>
-      <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFileInput">
+      <button class="icon-btn" :title="t('Attach files or images')" @click="fileInput?.click()">+</button>
+      <input ref="fileInput" type="file" multiple hidden @change="onFileInput">
       <textarea
         id="input"
         ref="textareaEl"
         v-model="text"
         rows="2"
-        :placeholder="t('Message…  (Enter to send, Shift+Enter for newline, paste images)')"
+        :placeholder="t('Message…  (Enter to send, Shift+Enter for newline, drop files or paste images)')"
         :disabled="!ready"
         @keydown.enter.exact.prevent="send"
         @input="autosize"
@@ -49,7 +86,9 @@ import { client } from "../protocol/SplaClient";
 import { store } from "../state/store";
 import { uiBus } from "../state/uiBus";
 import { useChat } from "../state/chatContext";
-import { addLocalUserMessage } from "../state/chatSessions";
+import { addLocalUserMessage, type ChatSession } from "../state/chatSessions";
+import type { DraftFileAttachment, FileAttachmentDto, FileAttachmentMode } from "../protocol/types";
+import { formatFileSize, imageExtensionMime, isImageFile, readFilePayload } from "../util/files";
 
 const chat = useChat();
 const fileInput = ref<HTMLInputElement>();
@@ -61,6 +100,7 @@ const text = computed({
   set: v => { if (chat.session.value) chat.session.value.draft = v; }
 });
 const attachments = computed(() => chat.session.value?.attachments ?? []);
+const fileAttachments = computed(() => chat.session.value?.fileAttachments ?? []);
 
 // The server is the source of truth for "a turn is running": chat.opened carries it, so a window
 // attaching mid-turn shows Stop. Sending no longer implies a turn starts — a message sent while one
@@ -104,40 +144,66 @@ function resetSize() {
 // A different chat means a different draft, and therefore a different height.
 watch(() => chat.chatId.value, () => nextTick(() => { resetSize(); autosize(); }));
 
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
-function addImageFiles(files: FileList | File[]) {
+const INLINE_AUTO_MAX_BYTES = 32 * 1024;
+
+function addImageFile(file: File, target: ChatSession | undefined) {
+  if (!target) return;
+  const reader = new FileReader();
+  const label = file.name && !/^image\.\w+$/i.test(file.name) ? file.name : undefined;
+  reader.onload = () => {
+    let url = reader.result as string;
+    if (!file.type) {
+      url = url.replace(/^data:[^;,]*/, `data:${imageExtensionMime(file.name)}`);
+    }
+    target.attachments.push({ url, label });
+  };
+  reader.readAsDataURL(file);
+}
+
+async function addDocumentFile(file: File, target: ChatSession | undefined, requestedMode?: FileAttachmentMode) {
+  if (!target) return;
+  const payload = await readFilePayload(file);
+  let mode: FileAttachmentMode = "reference";
+  if (payload.isText) {
+    mode = requestedMode ?? (payload.bytes.length <= INLINE_AUTO_MAX_BYTES ? "inline" : "reference");
+  }
+  target.fileAttachments.push({
+    name: payload.name,
+    contentType: payload.contentType,
+    contentBase64: payload.contentBase64,
+    size: payload.bytes.length,
+    isText: payload.isText,
+    mode,
+  });
+}
+
+function addPickedFiles(files: FileList | File[], modeHint?: FileAttachmentMode) {
+  // Capture target chat now: reading is async and the user can switch chats before it finishes.
+  const target = chat.session.value;
   for (const f of files) {
-    // A file from disk can arrive with an empty type (the host did not map the extension) — then the
-    // extension decides, and names the MIME in the data URL too.
-    if (!f.type.startsWith("image/") && !(f.type === "" && IMAGE_EXT.test(f.name))) continue;
-    const reader = new FileReader();
-    // Resolve the target chat now, not in the callback: the read is async and the user may well have
-    // switched chats before it finishes.
-    const target = chat.session.value;
-    // The file's own name goes with it: it is the name the model is shown, so "on frame_012.jpg" is
-    // sayable in the next message instead of counting pictures. A pasted screenshot has no name worth
-    // repeating, and stays unnamed.
-    const label = f.name && !/^image\.\w+$/i.test(f.name) ? f.name : undefined;
-    reader.onload = () => {
-      let url = reader.result as string;
-      if (!f.type) {
-        const ext = IMAGE_EXT.exec(f.name)![1].toLowerCase();
-        url = url.replace(/^data:[^;,]*/, `data:image/${ext === "jpg" ? "jpeg" : ext}`);
-      }
-      target?.attachments.push({ url, label });
-    };
-    reader.readAsDataURL(f);
+    if (isImageFile(f) && modeHint !== "reference") {
+      addImageFile(f, target);
+    } else {
+      void addDocumentFile(f, target, modeHint);
+    }
   }
 }
+
+function toggleFileMode(f: DraftFileAttachment) {
+  if (!f.isText) return;
+  f.mode = f.mode === "inline" ? "reference" : "inline";
+}
+
 function onFileInput(e: Event) {
   const input = e.target as HTMLInputElement;
-  if (input.files) addImageFiles(input.files);
+  if (input.files) addPickedFiles(input.files);
   input.value = "";
 }
 // ── Drag & drop ──────────────────────────────────────────────────────────────
 // A file dragged over a child element fires dragleave on the parent, so a plain boolean would
 // flicker; counting enter/leave pairs is what actually tracks "still inside".
 const dragDepth = ref(0);
+const hoverZone = ref<FileAttachmentMode | null>(null);
 const dragging = computed(() => dragDepth.value > 0);
 
 /** Only a drag that actually carries files is ours — dragging selected text over it is not. */
@@ -145,15 +211,7 @@ function hasFiles(e: DragEvent) {
   return [...(e.dataTransfer?.items || [])].some(i => i.kind === "file")
     || !!e.dataTransfer?.types.includes("Files");
 }
-function onDragEnter(e: DragEvent) { if (hasFiles(e)) dragDepth.value++; }
-function onDragOver(e: DragEvent) {
-  if (hasFiles(e) && e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-}
-function onDragLeave() { if (dragDepth.value > 0) dragDepth.value--; }
-function onDrop(e: DragEvent) {
-  dragDepth.value = 0;
-  const dt = e.dataTransfer;
-  // WebView2 does not always fill `files` for a drop from Explorer; `items` is the second source.
+function extractDroppedFiles(dt: DataTransfer | null): File[] {
   let files: File[] = [...(dt?.files || [])];
   if (!files.length) {
     files = [...(dt?.items || [])]
@@ -161,8 +219,32 @@ function onDrop(e: DragEvent) {
       .map(i => i.getAsFile())
       .filter((f): f is File => !!f);
   }
-  console.debug("[composer] drop", { types: dt?.types, files: files.map(f => `${f.name} ${f.type || "(no type)"}`) });
-  if (files.length) addImageFiles(files);
+  return files;
+}
+function onDragEnter(e: DragEvent) { if (hasFiles(e)) dragDepth.value++; }
+function onDragOver(e: DragEvent) {
+  if (hasFiles(e) && e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+}
+function onZoneDragOver(e: DragEvent, zone: FileAttachmentMode) {
+  hoverZone.value = zone;
+  onDragOver(e);
+}
+function onDragLeave() {
+  if (dragDepth.value > 0) dragDepth.value--;
+  if (dragDepth.value === 0) hoverZone.value = null;
+}
+function onDrop(e: DragEvent) {
+  const modeHint = hoverZone.value ?? undefined;
+  dragDepth.value = 0;
+  hoverZone.value = null;
+  const files = extractDroppedFiles(e.dataTransfer);
+  if (files.length) addPickedFiles(files, modeHint);
+}
+function onDropZone(e: DragEvent, zone: FileAttachmentMode) {
+  dragDepth.value = 0;
+  hoverZone.value = null;
+  const files = extractDroppedFiles(e.dataTransfer);
+  if (files.length) addPickedFiles(files, zone);
 }
 
 // A miss — a file dropped anywhere else in the window — would otherwise navigate the whole client
@@ -180,7 +262,7 @@ function onPaste(e: ClipboardEvent) {
     .filter(i => i.type.startsWith("image/"))
     .map(i => i.getAsFile())
     .filter((f): f is File => !!f);
-  if (imgs.length) { e.preventDefault(); addImageFiles(imgs); }
+  if (imgs.length) { e.preventDefault(); addPickedFiles(imgs); }
 }
 
 /** `/compact` is a client-side command, never a message to the model — see
@@ -196,19 +278,41 @@ function send() {
   const s = chat.session.value;
   if (!s) return;
   const text = s.draft.trim();
-  if (!text && !s.attachments.length) return;
+  if (!text && !s.attachments.length && !s.fileAttachments.length) return;
 
-  if (tryCompactCommand(text)) {
+  if (!s.attachments.length && !s.fileAttachments.length && tryCompactCommand(text)) {
     s.draft = "";
     nextTick(() => { resetSize(); textareaEl.value?.focus(); });
     return;
   }
 
   const images = s.attachments.slice();
-  addLocalUserMessage(s, text, images);
+  const draftFiles = s.fileAttachments.slice();
+  const optimisticFiles: FileAttachmentDto[] | undefined = draftFiles.length
+    ? draftFiles.map(f => ({
+        name: f.name,
+        uri: `attachment://chat/${f.name}`,
+        contentType: f.contentType || "application/octet-stream",
+        size: f.size,
+        mode: f.mode,
+      }))
+    : undefined;
+  const wireFiles = draftFiles.map(f => ({
+    name: f.name,
+    contentType: f.contentType,
+    contentBase64: f.contentBase64,
+    mode: f.mode,
+  }));
+
+  addLocalUserMessage(s, text, images, optimisticFiles);
   s.draft = "";
   s.attachments = [];
-  chat.send("chat.send", { text: text, images });
+  s.fileAttachments = [];
+  chat.send("chat.send", {
+    text,
+    images,
+    ...(wireFiles.length ? { files: wireFiles } : {}),
+  });
   nextTick(() => { resetSize(); textareaEl.value?.focus(); });
 }
 
@@ -232,20 +336,80 @@ onUnmounted(offComposerSet);
 <style scoped>
 /* The wrapper only exists to catch the drag; it must keep the layout #composer > .center-col gave. */
 .composer-drop { display: flex; flex-direction: column; gap: var(--sp-2); position: relative; }
-.drop-hint {
+.drop-zones {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 6px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border-radius: var(--radius);
+}
+.drop-zone {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  pointer-events: none;               /* or it would eat the drop it is announcing */
-  border: 2px dashed var(--accent);
+  text-align: center;
+  padding: 8px 12px;
+  border: 2px dashed var(--border);
   border-radius: var(--radius);
-  background: var(--accent-soft);
+  background: var(--elevated);
   color: var(--text);
-  font-size: var(--fs-sm);
+  gap: 2px;
+  transition: border-color .12s, background-color .12s;
 }
+.drop-zone.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.drop-title { font-size: var(--fs-sm); font-weight: 600; }
+.drop-sub { font-size: var(--fs-xs); color: var(--muted); }
+.file-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--elevated);
+  font-size: var(--fs-xs);
+  max-width: 100%;
+}
+.file-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+.file-size { color: var(--muted); }
+.file-mode {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 11px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+.file-mode.inline { border-color: var(--accent); color: var(--accent); }
+.file-mode:disabled { opacity: .7; cursor: not-allowed; }
+.file-rm {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 3px;
+}
+.file-rm:hover { color: var(--text); }
 .queued-chip {
   font-size: var(--fs-xs);
   color: var(--muted);

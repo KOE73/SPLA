@@ -28,6 +28,15 @@
         <figcaption v-if="img.label">{{ img.label }}</figcaption>
       </figure>
     </div>
+    <div v-if="files?.length" class="attached-files">
+      <div v-for="(f, i) in files" :key="f.uri + ':' + i" class="msg-file-chip" :title="f.uri">
+        <span class="file-icon">📄</span>
+        <span class="file-name">{{ f.name }}</span>
+        <span class="file-size">{{ formatFileSize(f.size) }}</span>
+        <span class="file-badge">{{ f.mode === 'inline' ? t('inline') : 'attachment://' }}</span>
+        <a v-if="f.url" class="file-dl" :href="f.url" :download="f.name" :title="t('Download')">⬇</a>
+      </div>
+    </div>
     <div class="body plain">{{ text }}</div>
   </div>
 </template>
@@ -38,10 +47,11 @@ import { t } from "../i18n";
 import MsgActions from "./MsgActions.vue";
 import { useChat } from "../state/chatContext";
 import { openChatImage } from "../state/lightbox";
-import type { ImageRef } from "../protocol/types";
+import type { FileAttachmentDto, ImageRef } from "../protocol/types";
+import { formatFileSize } from "../util/files";
 
 const props = defineProps<{
-  text: string; images?: ImageRef[]; msgId?: string; createdAt?: string | number; peerFrom?: string;
+  text: string; images?: ImageRef[]; files?: FileAttachmentDto[]; msgId?: string; createdAt?: string | number; peerFrom?: string;
   compacted?: boolean; compactSummary?: boolean;
 }>();
 defineEmits<{ (e: "rewind", msgId: string, text: string): void; (e: "fork", msgId: string): void }>();
@@ -56,3 +66,36 @@ function copy() {
   navigator.clipboard?.writeText(props.text).catch(() => {});
 }
 </script>
+
+<style scoped>
+.attached-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--sp-2);
+}
+.msg-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--elevated);
+  font-size: var(--fs-xs);
+}
+.file-name { font-weight: 500; }
+.file-size { color: var(--muted); }
+.file-badge {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.file-dl {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+</style>

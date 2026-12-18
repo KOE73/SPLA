@@ -328,6 +328,12 @@ public class ChatSessionMessage
     [YamlMember(Alias = "images")]
     public List<ChatSessionImage>? Images { get; set; }
 
+    /// <summary>Arbitrary files attached to this message: metadata + sidecar file name under the chat's
+    /// attachment bucket (<c>chat-files/&lt;chatId&gt;/</c>). Bytes and inline text stay out of YAML.
+    /// Null/empty when no files were attached.</summary>
+    [YamlMember(Alias = "files")]
+    public List<ChatSessionFile>? Files { get; set; }
+
     /// <summary>Tool calls the assistant requested on this message. Only written when the
     /// full tool trace is enabled — see <see cref="Settings.SplaAgentSection.SaveToolCalls"/>.</summary>
     [YamlMember(Alias = "tool_calls")]
@@ -413,6 +419,7 @@ public class ChatSessionMessage
     {
         var copy = (ChatSessionMessage)MemberwiseClone();
         copy.Images = Images?.Select(i => i.Clone()).ToList();
+        copy.Files = Files?.Select(f => f.Clone()).ToList();
         copy.ToolCalls = ToolCalls == null ? null : new List<ToolCall>(ToolCalls);
         copy.Attempts = Attempts?.Select(a => a.Clone()).ToList();
         return copy;
@@ -437,6 +444,33 @@ public sealed class ChatSessionImage
     public ChatSessionImage(string file, string? label = null) { File = file; Label = label; }
 
     public ChatSessionImage Clone() => (ChatSessionImage)MemberwiseClone();
+}
+
+/// <summary>
+/// Persisted metadata for an arbitrary file attached to a user message. Raw bytes remain in the
+/// chat's attachment bucket; inline text is re-read on load when <see cref="Mode"/> is <c>"inline"</c>.
+/// </summary>
+public sealed class ChatSessionFile
+{
+    [YamlMember(Alias = "name")]
+    public string Name { get; set; } = string.Empty;
+
+    [YamlMember(Alias = "file")]
+    public string File { get; set; } = string.Empty;
+
+    [YamlMember(Alias = "uri")]
+    public string Uri { get; set; } = string.Empty;
+
+    [YamlMember(Alias = "content_type")]
+    public string ContentType { get; set; } = "application/octet-stream";
+
+    [YamlMember(Alias = "size")]
+    public long Size { get; set; }
+
+    [YamlMember(Alias = "mode")]
+    public string Mode { get; set; } = "reference";
+
+    public ChatSessionFile Clone() => (ChatSessionFile)MemberwiseClone();
 }
 
 /// <summary>

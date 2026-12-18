@@ -133,6 +133,10 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
     /// <c>.spla/chat-images/&lt;chatId&gt;/</c>; only the file name and the label ride in the chat YAML.</summary>
     private readonly Dictionary<ChatMessage, List<ChatSessionImage>> _imageFiles = new();
 
+    /// <summary>Maps a user message to the attached non-image file metadata persisted under
+    /// <c>chat-files/&lt;chatId&gt;/</c> in the project's attachment bucket.</summary>
+    private readonly Dictionary<ChatMessage, List<ChatSessionFile>> _attachedFiles = new();
+
     public string ChatId => _chat.Id;
     public string Title => _chat.Title;
     public ChatSession Session => _chat;
@@ -1283,6 +1287,30 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
                     .ToList();
                 if (restored.Count > 0) msg.Images = restored;
             }
+            if (m.Files is { Count: > 0 })
+            {
+                _attachedFiles[msg] = m.Files.Select(f => f.Clone()).ToList();
+                var restoredFiles = new List<SPLA.Domain.Models.FileAttachment>(m.Files.Count);
+                foreach (var f in m.Files)
+                {
+                    var mode = string.Equals(f.Mode, "inline", StringComparison.OrdinalIgnoreCase)
+                        ? SPLA.Domain.Models.FileAttachmentMode.Inline
+                        : SPLA.Domain.Models.FileAttachmentMode.Reference;
+                    string? inlineText = null;
+                    if (mode == SPLA.Domain.Models.FileAttachmentMode.Inline)
+                    {
+                        var read = SPLA.Domain.Resources.AttachmentStore.Read(
+                            _runtime.Settings.Project, SPLA.Domain.Resources.AttachmentScope.Chat, chat.Id, f.File);
+                        if (read is { Bytes: var bytes } && TryDecodeUtf8Text(bytes, out var decoded))
+                            inlineText = decoded;
+                        else
+                            mode = SPLA.Domain.Models.FileAttachmentMode.Reference;
+                    }
+                    restoredFiles.Add(new SPLA.Domain.Models.FileAttachment(
+                        f.Name, f.Uri, f.ContentType, f.Size, mode, inlineText));
+                }
+                if (restoredFiles.Count > 0) msg.Files = restoredFiles;
+            }
         }
 
         // Restore this chat's session memory (survives restart) and feed live context:* each turn.
@@ -1451,6 +1479,78 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
     public IReadOnlyList<ChatSessionImage>? ImageFilesFor(ChatMessage message)
         => _imageFiles.TryGetValue(message, out var files) && files.Count > 0 ? files : null;
 
+    /// <summary>Persisted file attachment metadata for a message, or null when it has none.</summary>
+    public IReadOnlyList<ChatSessionFile>? AttachedFilesFor(ChatMessage message)
+        => _attachedFiles.TryGetValue(message, out var files) && files.Count > 0 ? files : null;
+
+    /// <summary>
+    /// Writes incoming file attachments immediately into this chat's attachment bucket so
+    /// <c>attachment://chat/&lt;chatId&gt;/...</c> is readable from Turn 1, returning both live
+    /// message attachments and YAML metadata records.
+    /// </summary>
+    public (List<SPLA.Domain.Models.FileAttachment> Live, List<ChatSessionFile> Stored) StoreIncomingFiles(
+        IReadOnlyList<IncomingFileAttachment> incoming)
+    {
+        var live = new List<SPLA.Domain.Models.FileAttachment>(incoming.Count);
+        var stored = new List<ChatSessionFile>(incoming.Count);
+        var project = _runtime.Settings.Project;
+
+        foreach (var item in incoming)
+        {
+            var entry = SPLA.Domain.Resources.AttachmentStore.Write(
+                project, SPLA.Domain.Resources.AttachmentScope.Chat, _chat.Id,
+                item.Name, item.Bytes, overwrite: true);
+
+            var mode = item.Mode;
+            string? inlineText = null;
+            if (mode == SPLA.Domain.Models.FileAttachmentMode.Inline)
+            {
+                if (TryDecodeUtf8Text(item.Bytes, out var decoded))
+                    inlineText = decoded;
+                else
+                    mode = SPLA.Domain.Models.FileAttachmentMode.Reference;
+            }
+
+            live.Add(new SPLA.Domain.Models.FileAttachment(
+                entry.Name, entry.Uri, entry.ContentType, entry.Size, mode, inlineText));
+            stored.Add(new ChatSessionFile
+            {
+                Name = entry.Name,
+                File = entry.Name,
+                Uri = entry.Uri,
+                ContentType = entry.ContentType,
+                Size = entry.Size,
+                Mode = mode == SPLA.Domain.Models.FileAttachmentMode.Inline ? "inline" : "reference"
+            });
+        }
+
+        return (live, stored);
+    }
+
+    /// <summary>Associates persisted attachment metadata with an enqueued user message.</summary>
+    public void BindAttachedFiles(ChatMessage message, IReadOnlyList<ChatSessionFile> stored)
+    {
+        if (stored.Count > 0)
+            _attachedFiles[message] = stored.Select(f => f.Clone()).ToList();
+    }
+
+    private static bool TryDecodeUtf8Text(byte[] bytes, out string text)
+    {
+        try
+        {
+            text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
+                .GetString(bytes);
+            if (text.StartsWith('\uFEFF')) text = text[1..];
+            if (text.Contains('\0')) { text = ""; return false; }
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            text = "";
+            return false;
+        }
+    }
+
     /// <summary>Writes the message's data-URL images to sidecar files, keeping each one's name.</summary>
     private void PersistImages(ChatMessage message, IReadOnlyList<ImageAttachment> images)
     {
@@ -1480,7 +1580,8 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
         Func<ToolFunctionDefinition, string, Task<PermissionDecision>> permissionHandler,
         Func<ClarifyRequest, Task<string?>> clarifyHandler,
         CancellationToken cancellationToken,
-        IReadOnlyList<ImageAttachment>? images = null)
+        IReadOnlyList<ImageAttachment>? images = null,
+        IReadOnlyList<IncomingFileAttachment>? files = null)
     {
         // Counted here — synchronously, before the first await — so a caller that hands this task to a
         // host can broadcast "this chat is busy" the instant it starts it, with no window in which the
@@ -1586,12 +1687,20 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
                 // until someone is back at the wheel, and a real message is exactly that.
                 Volatile.Write(ref _autoWakeSuppressed, 0);
 
+                var storedFiles = new List<ChatSessionFile>();
+                List<SPLA.Domain.Models.FileAttachment>? liveFiles = null;
+                if (files is { Count: > 0 })
+                {
+                    (liveFiles, storedFiles) = StoreIncomingFiles(files);
+                }
+
                 var userMsg = new ChatMessage
                 {
                     Role = ChatRole.User,
                     Content = text,
                     // Data URLs stay in memory for the LLM this turn; the sidecar files below are what persist.
-                    Images = images is { Count: > 0 } ? images.ToList() : null
+                    Images = images is { Count: > 0 } ? images.ToList() : null,
+                    Files = liveFiles is { Count: > 0 } ? liveFiles : null
                 };
                 // MsgId exists only after Add — the Add itself runs inside Emit's gate (wave 1) so a
                 // subscriber snapshotting concurrently sees this message and this event as one atomic
@@ -1599,6 +1708,7 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
                 // on this message; replaces the onUserMessage parameter this method used to take (wave 0).
                 Emit(new ChatUserMessage(userMsg) { ChatId = ChatId }, () => _conversation.Add(userMsg));
                 if (images is { Count: > 0 }) PersistImages(userMsg, images);
+                if (storedFiles.Count > 0) BindAttachedFiles(userMsg, storedFiles);
                 Save();
             }
 
@@ -1873,6 +1983,9 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
                 Images = _imageFiles.TryGetValue(m, out var files) && files.Count > 0
                     ? files.Select(f => f.Clone()).ToList()
                     : null,
+                Files = _attachedFiles.TryGetValue(m, out var attachedFiles) && attachedFiles.Count > 0
+                    ? attachedFiles.Select(f => f.Clone()).ToList()
+                    : null,
                 ToolCalls = saveToolCalls && m.ToolCalls?.Count > 0 ? m.ToolCalls : null,
                 ToolCallId = saveToolCalls ? m.ToolCallId : null,
                 Attempts = saveAttempts && m.Attempts?.Count > 0
@@ -2087,3 +2200,13 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
         _turnGate.Dispose();
     }
 }
+
+/// <summary>
+/// Unstored attachment payload handed to <see cref="ChatRuntime.StoreIncomingFiles"/> or
+/// <see cref="ChatRuntime.SendAsync"/> before a turn enters the conversation.
+/// </summary>
+public sealed record IncomingFileAttachment(
+    string Name,
+    byte[] Bytes,
+    string? ContentType,
+    SPLA.Domain.Models.FileAttachmentMode Mode);

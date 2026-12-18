@@ -18,12 +18,12 @@
 import { reactive } from "vue";
 import { client } from "../protocol/SplaClient";
 import { store } from "./store";
-import type { ChatDoubt, ChatMessage, ImageRef, ProgressNodePayload, TaskSummaryDto, ToolProgressDetail,
-  ToolSetState } from "../protocol/types";
+import type { ChatDoubt, ChatMessage, DraftFileAttachment, FileAttachmentDto, ImageRef, ProgressNodePayload,
+  TaskSummaryDto, ToolProgressDetail, ToolSetState } from "../protocol/types";
 import type { ToolCallState } from "../surfaces/ToolCard.vue";
 
 export type LogItem =
-  | { kind: "user"; key: string; text: string; images?: ImageRef[]; msgId?: string; createdAt?: string | number;
+  | { kind: "user"; key: string; text: string; images?: ImageRef[]; files?: FileAttachmentDto[]; msgId?: string; createdAt?: string | number;
       /** Set when this "user" turn is actually an incoming reply across a correspondence
        *  (ADR_20260827-2 §2.5) — UserBubble renders it as speech ("← from peerFrom") instead of an
        *  ordinary human bubble. Undefined for every message a person actually typed. */
@@ -69,6 +69,7 @@ export interface ChatSession {
    *  send an image attached in one chat to another). */
   draft: string;
   attachments: ImageRef[];
+  fileAttachments: DraftFileAttachment[];
 
   /** True when this window holds the chat as a frozen snapshot rather than a live session: it was
    *  filled by `chat.read` (an archived chat), or it is a spawned run someone is watching. Set from
@@ -146,6 +147,7 @@ function blank(chatId: string): ChatSession {
     ctxWindow: null,
     draft: "",
     attachments: [],
+    fileAttachments: [],
     readOnly: false,
     logLoaded: false,
     items: [],
@@ -265,8 +267,8 @@ export function addNotice(s: ChatSession, text: string) {
   s.items.push({ kind: "notice", key: nextKey(), text });
 }
 
-export function addLocalUserMessage(s: ChatSession, text: string, images?: ImageRef[]) {
-  s.items.push({ kind: "user", key: nextKey(), text, images, createdAt: Date.now() });
+export function addLocalUserMessage(s: ChatSession, text: string, images?: ImageRef[], files?: FileAttachmentDto[]) {
+  s.items.push({ kind: "user", key: nextKey(), text, images, files, createdAt: Date.now() });
 }
 
 export function dropItem(s: ChatSession, predicate: (i: LogItem) => boolean) {
@@ -373,7 +375,7 @@ function hydrateMessages(s: ChatSession, messages: ChatMessage[]) {
     if (m.role !== "tool") afterCallId = undefined;
     if (m.role === "user") {
       s.items.push({ kind: "user", key: nextKey(), text: m.content || "",
-        images: m.images, msgId: m.msgId, createdAt: m.createdAt, peerFrom: m.peerFrom,
+        images: m.images, files: m.files, msgId: m.msgId, createdAt: m.createdAt, peerFrom: m.peerFrom,
         compacted: m.compacted, compactSummary: m.compactSummary });
     } else if (m.role === "assistant") {
       // A degenerate-turn record has blank content/reasoning and exists purely for its attempts —
@@ -419,7 +421,7 @@ function foldToolImages(s: ChatSession, m: ChatMessage, afterCallId: string | un
   return true;
 }
 
-on("user.message", (s, p: { msgId: string; text?: string; createdAt?: string; peerFrom?: string }) => {
+on("user.message", (s, p: { msgId: string; text?: string; createdAt?: string; peerFrom?: string; files?: FileAttachmentDto[] }) => {
   // A peer-kind arrival (p.peerFrom set) never has a local optimistic echo to attach to — nothing in
   // this window typed it — so it always falls through to the push below, exactly like a
   // server-initiated turn's text does.
@@ -431,13 +433,14 @@ on("user.message", (s, p: { msgId: string; text?: string; createdAt?: string; pe
       if (it.kind === "user" && !it.msgId) {
         it.msgId = p.msgId;
         if (p.createdAt) it.createdAt = p.createdAt;
+        if (p.files?.length) it.files = p.files;
         return;
       }
     }
   }
-  if (p.text !== undefined)
-    s.items.push({ kind: "user", key: nextKey(), text: p.text, msgId: p.msgId, createdAt: p.createdAt,
-      peerFrom: p.peerFrom });
+  if (p.text !== undefined || p.files?.length)
+    s.items.push({ kind: "user", key: nextKey(), text: p.text ?? "", files: p.files, msgId: p.msgId,
+      createdAt: p.createdAt, peerFrom: p.peerFrom });
 });
 
 on("llm.turn.start", (s, p: { msgIndex: number; progressTreeId?: string | null }) => {

@@ -132,7 +132,10 @@ internal sealed class ChatFeedWireSubscriber : IDisposable
                     MsgId = m.Message.MsgId,
                     CreatedAt = m.Message.CreatedAt.ToString("o"),
                     Text = m.Message.Content,
-                    PeerFrom = m.Message.PeerFrom
+                    PeerFrom = m.Message.PeerFrom,
+                    Files = m.Message.Files is { Count: > 0 }
+                        ? m.Message.Files.Select(f => RuntimeProjections.ToFileDto(_chat.ChatId, f)).ToList()
+                        : null
                 });
                 break;
 

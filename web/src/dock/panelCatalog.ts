@@ -2,6 +2,7 @@ import type { VueComponent } from "dockview-vue";
 import type { Component } from "vue";
 import ChatSurface from "../surfaces/ChatSurface.vue";
 import WorkspaceShell from "../surfaces/Workspace/WorkspaceShell.vue";
+import DocumentsPanel from "../surfaces/DocumentsPanel.vue";
 import Terminal from "../surfaces/Terminal.vue";
 import Debug from "../surfaces/Debug.vue";
 import Wire from "../surfaces/Wire.vue";
@@ -25,6 +26,7 @@ const dockComponent = (component: Component) => component as unknown as VueCompo
 const builtInComponents: Record<(typeof builtInKinds)[number], VueComponent> = {
   chat: dockComponent(ChatSurface),
   workspace: dockComponent(WorkspaceShell),
+  documents: dockComponent(DocumentsPanel),
   ssh: dockComponent(Terminal),
   debug: dockComponent(Debug),
   wire: dockComponent(Wire),

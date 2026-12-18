@@ -138,6 +138,7 @@ internal sealed class MessageRouter
         new SettingsHandlers(),
         new SecretHandlers(),
         new WorkspaceHandlers(),
+        new AttachmentHandlers(),
         new TerminalHandlers(),
         new PluginPanelHandlers(),
     ]);

@@ -159,7 +159,7 @@ public sealed class Conversation
         (msg.Role != ChatRole.Tool || saveToolCalls) &&
         (msg.Role == ChatRole.Tool
             ? (msg.ToolCalls?.Count > 0 || !string.IsNullOrWhiteSpace(msg.Content))
-            : (!string.IsNullOrWhiteSpace(msg.Content) || (saveAttempts && msg.Attempts?.Count > 0))));
+            : (!string.IsNullOrWhiteSpace(msg.Content) || msg.Images?.Count > 0 || msg.Files?.Count > 0 || (saveAttempts && msg.Attempts?.Count > 0))));
 
     /// <summary>
     /// Truncates the message history to <paramref name="messageCount"/> entries, removing everything after.

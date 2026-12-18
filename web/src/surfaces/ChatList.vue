@@ -15,6 +15,11 @@
       >◫</button>
       <button
         class="nav-tab"
+        :title="t('Documents')"
+        @click="openPanel('documents')"
+      >📎</button>
+      <button
+        class="nav-tab"
         :title="t('Active sessions')"
         @click="openPanel('sessions')"
       >🗂</button>

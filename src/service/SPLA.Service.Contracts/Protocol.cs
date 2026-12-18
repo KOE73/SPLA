@@ -313,6 +313,14 @@ public static class MessageTypes
     public const string PluginPanelInput = "plugin.panel.input";
     public const string PluginPanelClose = "plugin.panel.close";
 
+    // ── Attachments (chat & project documents, client → server) ────────────
+    /// <summary>List stored chat/project attachments. Body <see cref="AttachmentsListPayload"/>; reply <see cref="AttachmentsResult"/>.</summary>
+    public const string AttachmentsList = "attachments.list";
+    /// <summary>Store an attachment into chat or project scope. Body <see cref="AttachmentsPutPayload"/>; reply <see cref="AttachmentsResult"/>.</summary>
+    public const string AttachmentsPut = "attachments.put";
+    /// <summary>Delete a stored attachment. Body <see cref="AttachmentsDeletePayload"/>; reply <see cref="AttachmentsResult"/>.</summary>
+    public const string AttachmentsDelete = "attachments.delete";
+
     /// <summary>Ask for one finished spawned run by id — the transcript a sub-agent used to produce
     /// before it was thrown away. Body <see cref="SubagentGetPayload"/>; reply <see cref="SubagentResult"/>.
     /// A run that fell out of the log's ring answers <c>found: false</c>, not an error — it is a
@@ -485,6 +493,10 @@ public static class MessageTypes
     public const string SshSessionsChanged = "ssh.sessions.changed";
     public const string PluginPanelOpened = "plugin.panel.opened";
     public const string PluginPanelEvent = "plugin.panel.event";
+
+    // ── Attachments (server → client) ────────────────────────────────────
+    /// <summary>Answer to <see cref="AttachmentsList"/>, <see cref="AttachmentsPut"/>, or <see cref="AttachmentsDelete"/>. Body <see cref="AttachmentsResultPayload"/>.</summary>
+    public const string AttachmentsResult = "attachments.result";
 
     /// <summary>Answer to <see cref="SubagentGet"/>. Body <see cref="SubagentResultPayload"/>.</summary>
     public const string SubagentResult = "subagent.result";

@@ -42,9 +42,51 @@ public static class RuntimeProjections
                     dto.Images = m.Images
                         .Select(i => new ImageDto { Url = i.Url, Label = i.Label })
                         .ToList();
+
+                var attachedFiles = chat.AttachedFilesFor(m);
+                if (attachedFiles is { Count: > 0 })
+                    dto.Files = attachedFiles
+                        .Select(f => ToFileDto(chat.ChatId, f))
+                        .ToList();
+                else if (m.Files is { Count: > 0 })
+                    dto.Files = m.Files
+                        .Select(f => ToFileDto(chat.ChatId, f))
+                        .ToList();
                 return dto;
             })
             .ToList();
+
+    public static string AttachmentDownloadUrl(
+        SPLA.Domain.Resources.AttachmentScope scope, string? chatId, string file)
+        => scope == SPLA.Domain.Resources.AttachmentScope.Project
+            ? $"/attachment/project/{Uri.EscapeDataString(file)}"
+            : $"/attachment/chat/{Uri.EscapeDataString(chatId ?? "")}/{Uri.EscapeDataString(file)}";
+
+    public static FileAttachmentDto ToFileDto(string chatId, FileAttachment f)
+    {
+        var isProject = f.Uri.StartsWith("attachment://project/", StringComparison.OrdinalIgnoreCase);
+        var scope = isProject ? SPLA.Domain.Resources.AttachmentScope.Project : SPLA.Domain.Resources.AttachmentScope.Chat;
+        var file = SPLA.Domain.Resources.AttachmentStore.SanitizeFileName(f.Name);
+        return new FileAttachmentDto
+        {
+            Name = f.Name,
+            Uri = f.Uri,
+            ContentType = f.ContentType,
+            Size = f.Size,
+            Mode = f.Mode == FileAttachmentMode.Inline ? "inline" : "reference",
+            Url = AttachmentDownloadUrl(scope, chatId, file)
+        };
+    }
+
+    public static FileAttachmentDto ToFileDto(string chatId, ChatSessionFile f) => new()
+    {
+        Name = f.Name,
+        Uri = f.Uri,
+        ContentType = f.ContentType,
+        Size = f.Size,
+        Mode = f.Mode,
+        Url = AttachmentDownloadUrl(SPLA.Domain.Resources.AttachmentScope.Chat, chatId, f.File)
+    };
 
     /// <summary>The same projection for a chat read straight off the disk, with no runtime behind it
     /// (<see cref="ChatRegistry.ReadArchived"/>). Reads the persisted messages rather than a live
@@ -79,6 +121,9 @@ public static class RuntimeProjections
                 }).ToList(),
                 Images = m.Images is { Count: > 0 }
                     ? m.Images.Select(f => new ImageDto { Url = ChatImages.Url(chat.Id, f.File), Label = f.Label }).ToList()
+                    : null,
+                Files = m.Files is { Count: > 0 }
+                    ? m.Files.Select(f => ToFileDto(chat.Id, f)).ToList()
                     : null
             })
             .ToList();

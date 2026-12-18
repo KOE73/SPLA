@@ -348,11 +348,7 @@ public sealed partial class OpenAiCompatibleClient : ILlmClient, ITokenUsageRepo
                 var msgDict = new Dictionary<string, object?>
                 {
                     ["role"] = m.Role.ToString().ToLowerInvariant(),
-                    // Vision: a user message with images is sent as the OpenAI parts array
-                    // (text + image_url data URLs); otherwise the plain string content.
-                    ["content"] = m.Images is { Count: > 0 }
-                        ? BuildMultimodalContent(m.Content, m.Images)
-                        : (object?)m.Content
+                    ["content"] = BuildWireMessageContent(m)
                 };
 
                 if (m.Role == ChatRole.Assistant && m.ToolCalls?.Any() == true)
@@ -466,6 +462,56 @@ public sealed partial class OpenAiCompatibleClient : ILlmClient, ITokenUsageRepo
     /// the only thing identifying them.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// Formats a message's wire <c>content</c>: attached files are prepended as
+    /// <c>&lt;attachment&gt;</c> blocks before <see cref="ChatMessage.Content"/> (either inline text or
+    /// lightweight <c>mode="reference"</c> tags), and images produce the multimodal parts array.
+    /// </summary>
+    internal static object? BuildWireMessageContent(ChatMessage m)
+    {
+        var effectiveText = m.Content;
+        if (m.Files is { Count: > 0 })
+        {
+            var sb = new StringBuilder();
+            foreach (var f in m.Files)
+            {
+                if (f.Mode == FileAttachmentMode.Inline && f.InlineText != null)
+                {
+                    sb.Append("<attachment name=\"")
+                        .Append(f.Name)
+                        .Append("\" uri=\"")
+                        .Append(f.Uri)
+                        .Append("\" type=\"")
+                        .Append(f.ContentType)
+                        .Append("\" size=\"")
+                        .Append(f.Size)
+                        .Append("\">\n")
+                        .Append(f.InlineText)
+                        .Append("\n</attachment>\n\n");
+                }
+                else
+                {
+                    sb.Append("<attachment name=\"")
+                        .Append(f.Name)
+                        .Append("\" uri=\"")
+                        .Append(f.Uri)
+                        .Append("\" type=\"")
+                        .Append(f.ContentType)
+                        .Append("\" size=\"")
+                        .Append(f.Size)
+                        .Append("\" mode=\"reference\" />\n");
+                }
+            }
+            if (!string.IsNullOrEmpty(m.Content))
+                sb.Append(m.Content);
+            effectiveText = sb.ToString().TrimEnd('\r', '\n');
+        }
+
+        return m.Images is { Count: > 0 }
+            ? BuildMultimodalContent(effectiveText, m.Images)
+            : (object?)effectiveText;
+    }
+
     internal static object[] BuildMultimodalContent(string? text, List<ImageAttachment> images)
     {
         var parts = new List<object>();
