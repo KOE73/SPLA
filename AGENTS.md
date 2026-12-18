@@ -86,4 +86,5 @@ authoritative over that code.
 | build Avalonia UI | [agents/avalonia.md](agents/avalonia.md), [agents/ui-theming.md](agents/ui-theming.md) |
 | add logging, tracing, or metrics | [agents/observability.md](agents/observability.md) |
 | change the `.spla` project file format or the settings cascade | [agents/spla-file.md](agents/spla-file.md) |
+| embed SPLA into another .NET app or check embedding scenarios/tiers | [docs/embedding/README.md](docs/embedding/README.md) |
 | find where something lives in the solution | [agents/structure.md](agents/structure.md) |

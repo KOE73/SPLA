@@ -56,6 +56,16 @@
     <File Path="docs/IDEA_20260825_ui_architecture-diagrams.md" />
     <File Path="docs/KNOWN_ISSUES.md" />
   </Folder>
+  <Folder Name="/docs/embedding/">
+    <File Path="docs/embedding/README.md" />
+    <File Path="docs/embedding/README.ru.md" />
+    <File Path="docs/embedding/readme_tiers.md" />
+    <File Path="docs/embedding/readme_tiers_ru.md" />
+    <File Path="docs/embedding/readme_scenarios.md" />
+    <File Path="docs/embedding/readme_scenarios_ru.md" />
+    <File Path="docs/embedding/readme_prompts_and_api.md" />
+    <File Path="docs/embedding/readme_prompts_and_api_ru.md" />
+  </Folder>
   <Folder Name="/docs/diagrams/">
     <File Path="docs/diagrams/AGENTS.md" />
     <File Path="docs/diagrams/README.md" />
@@ -257,6 +267,7 @@
     <Project Path="src/plugins/SPLA.Plugins.Sql/SPLA.Plugins.Sql.csproj" />
     <Project Path="src/plugins/SPLA.Plugins.OneC/SPLA.Plugins.OneC.csproj" />
     <Project Path="src/plugins/SPLA.Plugins.Documents/SPLA.Plugins.Documents.csproj" />
+    <Project Path="src/plugins/SPLA.Plugins.Pdf/SPLA.Plugins.Pdf.csproj" />
   </Folder>
   <Folder Name="/src/plugins/vision/">
     <Project Path="src/plugins/SPLA.Plugins.Geometry/SPLA.Plugins.Geometry.csproj" />

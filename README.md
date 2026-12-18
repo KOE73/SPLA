@@ -34,14 +34,15 @@ SPLA.Secrets.Dpapi.DpapiSecrets.Register();
 var settings = ConfigLoader.LoadAndResolve("my.spla");
 using var runtime = new AgentRuntime(settings, loggerFactory);
 var chat = new ChatRegistry(runtime).CreateNew("my task");
-await chat.SendAsync(text, permission, clarify, ct, images);
+await chat.SendAsync(text, permission, clarify, ct, images, files);
 ```
 
 This is not a hypothetical — [`demo/workers/`](demo/workers/) holds working examples of exactly this
 kind of embedding: [VisionAgent](demo/workers/VisionAgent/README.md) (camera frames analyzed by a
 model), [LogSentry](demo/workers/LogSentry/README.md) (log-file triage), and
 [Summarizer](demo/workers/Summarizer/README.md) (a document run across a matrix of prompts and
-models).
+models). See [`docs/embedding/README.md`](docs/embedding/README.md) for the dedicated embedding guide
+(integration modes, configuration tiers from zero-tool base to max-max, scenario matrix, and prompt rules).
 
 **Modular.** Modularity works in both directions:
 
@@ -213,13 +214,17 @@ header rather than by cell address.
 
 Tools: `document_extract`, `spreadsheet_inspect`, `spreadsheet_read_rows`, `spreadsheet_append_rows`.
 
+#### PDF
+
+Inspects digital and scanned PDF files, extracts text layers, and renders selected pages to PNG images for visual inspection (both directly and through `resource_read` text/image projections).
+
+Tools: `pdf_inspect`, `pdf_extract_text`, `pdf_render_pages`.
+
 #### Test
 
 An internal plugin for verifying the plugin loading mechanism.
 
 Tool: `test_ping_host` — returns a test response confirming that the plugin is loaded and available to the agent.
-
-The additional `sql_avalonia` module integrates the SQL plugin with the user interface.
 
 ## Related Projects
 

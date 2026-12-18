@@ -95,6 +95,7 @@ in addition to the root `AGENTS.md`.
 - `SPLA.Plugins.Ssh`: SSH tools and terminal integration.
 - `SPLA.Plugins.Android`: Android device integration.
 - `SPLA.Plugins.Geometry`: Image markup and geometry tools.
+- `SPLA.Plugins.Pdf`: PDF inspection, text-layer extraction (`PdfPig`), and bounded full-page PNG rasterization (`PDFtoImage` + `SkiaSharp`), plus `application/pdf` format projections for `resource_read`.
 - `SPLA.Skills.Geometry`: Geometry skills shipped with the Geometry plugin.
 - `SPLA.Plugins.Test`: Test plugin included in `SPLA.slnx`.
 
@@ -160,6 +161,7 @@ See `agents/documentation.md` for the exact documentation and translation rules.
 Current user docs:
 
 - `../docs/ideas/IDEA_20260611_core_todo-general.md`: User-maintained TODO notes. Agents should not treat this file as agent instructions.
+- `docs/embedding/`: Dedicated embedding guide suite (`README.md`/`README.ru.md`, `readme_tiers`, `readme_scenarios`, `readme_prompts_and_api`) for external hosts and coding agents.
 - `docs/readme_security_ru.md`: Russian user-facing security/modes documentation.
 
 Current agent docs:
@@ -245,6 +247,7 @@ Current plugin manifests:
 - `src/plugins/SPLA.Plugins.OneC/meta.yaml`: `id: onec`, `type: dll`.
 - `src/plugins/SPLA.Plugins.Sql/meta.yaml`: `id: sql`, `type: dll`. (The former `sql_avalonia` settings-editor plugin was removed; its connection editor now lives in the plugin's web settings panel.)
 - `src/plugins/SPLA.Plugins.Documents/meta.yaml`: `id: documents`, `type: dll`.
+- `src/plugins/SPLA.Plugins.Pdf/meta.yaml`: `id: pdf`, `type: dll`.
 - `src/plugins/SPLA.Plugins.Browser/meta.yaml`: `id: browser`, `type: dll`.
 - `src/plugins/SPLA.Plugins.Browser.Screencast/meta.yaml`: `id: browser_screencast`, `type: dll`.
 - `src/plugins/SPLA.Plugins.Ssh/meta.yaml`: `id: ssh`, `type: dll`.

@@ -34,13 +34,13 @@ SPLA.Secrets.Dpapi.DpapiSecrets.Register();
 var settings = ConfigLoader.LoadAndResolve("my.spla");
 using var runtime = new AgentRuntime(settings, loggerFactory);
 var chat = new ChatRegistry(runtime).CreateNew("my task");
-await chat.SendAsync(text, permission, clarify, ct, images);
+await chat.SendAsync(text, permission, clarify, ct, images, files);
 ```
 
 Это не гипотетический сценарий — в [`demo/workers/`](demo/workers/) лежат реально работающие
 примеры такого встраивания: [VisionAgent](demo/workers/VisionAgent/README.md) (анализ кадров с
 камеры моделью), [LogSentry](demo/workers/LogSentry/README.md) (триаж лог-файла) и
-[Summarizer](demo/workers/Summarizer/README.md) (прогон документа по матрице промптов и моделей).
+[Summarizer](demo/workers/Summarizer/README.md) (прогон документа по матрице промптов и моделей). Подробный справочник по встраиванию (способы подключения, уровни от базовой модели до макс-макс, матрица сценариев и правила промптов) вынесен в [`docs/embedding/README.ru.md`](docs/embedding/README.ru.md).
 
 **Модульность.** Модульность работает в обе стороны:
 
@@ -212,13 +212,17 @@ Browser Screencast не использует сессию или профили 
 
 Инструменты: `document_extract`, `spreadsheet_inspect`, `spreadsheet_read_rows`, `spreadsheet_append_rows`.
 
+#### PDF
+
+Анализирует структуру цифровых и скан-PDF, извлекает текстовый слой и рендерит выбранные страницы в PNG-изображения для визуального чтения (как своими инструментами, так и через проекции `resource_read`).
+
+Инструменты: `pdf_inspect`, `pdf_extract_text`, `pdf_render_pages`.
+
 #### Test
 
 Служебный плагин для проверки механизма загрузки плагинов.
 
 Инструмент: `test_ping_host` — возвращает тестовый ответ, подтверждающий, что плагин загружен и доступен агенту.
-
-Дополнительный модуль `sql_avalonia` предназначен для интеграции SQL-плагина с пользовательским интерфейсом.
 
 ## Связанные проекты
 
