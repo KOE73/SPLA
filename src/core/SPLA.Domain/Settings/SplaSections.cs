@@ -141,6 +141,11 @@ public class SplaAgentSection
     [YamlMember(Alias = "tool_images")]
     public string? ToolImages { get; set; }
 
+    /// <summary>Optional default model id (<see cref="SplaModelSection.Id"/> from machine/user/project
+    /// connections) for this project when opening new chats without duplicating credentials.</summary>
+    [YamlMember(Alias = "model")]
+    public string? Model { get; set; }
+
     /// <summary>A copy no future edit of either side can reach into: every scalar carried over, every
     /// list re-made. Used when a chat is duplicated in memory (<c>ChatSession.Clone</c>) — a shared
     /// list there would make two chats edit one setting.</summary>

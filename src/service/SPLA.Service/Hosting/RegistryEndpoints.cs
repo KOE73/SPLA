@@ -155,6 +155,30 @@ public static class RegistryEndpoints
 
             await HandleHubMcpAsync(ctx, hub);
         });
+
+        app.Map(RegistryRoutes.ClientWs, async (HttpContext ctx) =>
+        {
+            if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+            if (!Authorized(ctx, token)) { ctx.Response.StatusCode = 401; return; }
+
+            await HandleClientWsProxyAsync(ctx, hub, spawner);
+        });
+
+        app.MapGet(RegistryRoutes.WizardCatalog, (HttpContext ctx) =>
+            Authorized(ctx, token)
+                ? Results.Json(BuildWizardCatalog(), RegistryJson.Options)
+                : Results.Unauthorized());
+
+        app.MapGet(RegistryRoutes.BrowseDirs, (HttpContext ctx, string? path) =>
+            Authorized(ctx, token)
+                ? Results.Json(BrowseDirectories(path), RegistryJson.Options)
+                : Results.Unauthorized());
+
+        app.MapPost(RegistryRoutes.CreateProject, async (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx, token)) return Results.Unauthorized();
+            return await HandleCreateProjectWizardAsync(ctx, hub);
+        });
     }
 
     /// <summary>Answers one JSON-RPC line against <see cref="HubToolHost"/> instead of relaying it —
@@ -242,9 +266,15 @@ public static class RegistryEndpoints
     internal static List<KnownProjectDto> KnownProjects(RegistryHub hub)
     {
         var live = hub.List();
+        var scratchpad = SPLA.Domain.Project.ProjectFactory.EnsurePersonalScratchpad();
         var remembered = SPLA.Domain.Settings.ConfigLoader.LoadRecentProjects();
 
-        var ids = new List<string>(remembered);
+        var ids = new List<string> { scratchpad };
+        foreach (var r in remembered)
+        {
+            if (!ids.Any(id => string.Equals(id, r, StringComparison.OrdinalIgnoreCase)))
+                ids.Add(r);
+        }
         foreach (var entry in live)
         {
             if (!ids.Any(id => string.Equals(id, entry.ProjectId, StringComparison.OrdinalIgnoreCase)))
@@ -257,18 +287,55 @@ public static class RegistryEndpoints
                 .Where(e => string.Equals(e.ProjectId, id, StringComparison.OrdinalIgnoreCase))
                 .ToList();
             var agent = participants.FirstOrDefault(e => e.Kind == ParticipantKind.Agent);
+            var exists = File.Exists(id);
 
             return new KnownProjectDto
             {
                 ProjectId = id,
                 Name = StableName(id),
-                Exists = File.Exists(id),
+                Exists = exists,
                 State = agent?.State,
                 InstanceId = agent?.Info.InstanceId,
                 Windows = participants.Count(e => e.Kind == ParticipantKind.Window),
-                McpAvailable = !string.IsNullOrEmpty(agent?.Info.Endpoint)
+                McpAvailable = !string.IsNullOrEmpty(agent?.Info.Endpoint),
+                IsScratchpad = SPLA.Domain.Project.ProjectFactory.IsPersonalScratchpad(id),
+                Chats = agent?.Chats ?? (exists ? ReadSleepingChats(id) : null)
             };
         }).ToList();
+    }
+
+    private static List<HubChatSummaryDto> ReadSleepingChats(string manifestPath)
+    {
+        try
+        {
+            var full = Path.GetFullPath(manifestPath);
+            var dir = Path.GetDirectoryName(full);
+            if (dir == null) return [];
+            var chatsDir = Path.Combine(dir, ".spla", "chats");
+            if (!Directory.Exists(chatsDir)) return [];
+
+            var settings = new SPLA.Domain.Settings.ResolvedSettings
+            {
+                WorkspacePath = dir,
+                ProjectFilePath = full
+            };
+            settings.Project = SPLA.Domain.Project.LocalProject.For(settings);
+            var manager = new SPLA.Domain.Settings.ChatManager(settings);
+            return manager.ListChats()
+                .Select(c => new HubChatSummaryDto
+                {
+                    Id = c.Id,
+                    Title = c.Title,
+                    UpdatedAt = c.UpdatedAt.ToString("o"),
+                    State = "idle",
+                    As = c.As
+                })
+                .ToList();
+        }
+        catch
+        {
+            return [];
+        }
     }
 
     /// <summary>
@@ -385,14 +452,15 @@ public static class RegistryEndpoints
     /// to find out *why* — there is no human at a console reading hub logs on the other side of a
     /// stable URL the way there would be for `spla hub` run by hand.
     /// </summary>
-    private static async Task HandleMcpProxyAsync(HttpContext ctx, RegistryHub hub, IInstanceSpawner? spawner)
+    private static async Task<RegisteredInstanceDto?> EnsureAgentEndpointAsync(
+        HttpContext ctx, RegistryHub hub, IInstanceSpawner? spawner, bool enableMcp)
     {
         var project = ctx.Request.Query["project"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(project))
         {
             ctx.Response.StatusCode = 400;
             await ctx.Response.WriteAsync("?project=<project name, or a manifest path> is required.");
-            return;
+            return null;
         }
 
         var resolved = ResolveProjectId(hub, project);
@@ -403,7 +471,7 @@ public static class RegistryEndpoints
                 $"No project named or at '{project}' is known to this machine. Name lookup covers " +
                 "projects that are running, have registered here, or are in the remembered list the " +
                 "Projects window shows. A manifest path always works.");
-            return;
+            return null;
         }
         if (resolved.Kind == ResolveKind.Ambiguous)
         {
@@ -413,7 +481,7 @@ public static class RegistryEndpoints
                 error = $"'{project}' matches more than one project this hub has seen. Use the manifest path instead.",
                 candidates = resolved.Candidates.Select(c => new { name = c.ProjectName, path = c.ProjectId })
             }, RegistryJson.Options, ctx.RequestAborted);
-            return;
+            return null;
         }
 
         var projectId = resolved.ProjectId!;
@@ -426,36 +494,104 @@ public static class RegistryEndpoints
                 ctx.Response.StatusCode = 501;
                 await ctx.Response.WriteAsync(
                     "Nothing is running this project and this hub was not given a spawner, so it cannot start one.");
-                return;
+                return null;
             }
 
-            // --mcp forced on: this child is being started for the sole purpose of answering the
-            // request in hand, and one that came up without the route mapped would answer it with the
-            // static-asset catch-all's 405 — the exact confusing failure this argument exists to stop.
-            var spawn = await spawner.StartAsync(projectId, enableMcp: true, ctx.RequestAborted);
+            var spawn = await spawner.StartAsync(projectId, enableMcp, ctx.RequestAborted);
             if (!spawn.Started && !spawn.AlreadyRunning)
             {
                 ctx.Response.StatusCode = 502;
                 await ctx.Response.WriteAsync($"Could not start an instance for '{projectId}': {spawn.Error}");
-                return;
+                return null;
             }
 
-            // Covers both branches above: a fresh process still has to connect and register before it
-            // has an endpoint to proxy to, and "already running" can still race a registration that
-            // simply has not reached the hub yet (the channel and this HTTP request are independent
-            // round trips). Either way the only honest thing to do is wait for the hub to actually see
-            // it, not assume StartAsync returning means the endpoint exists yet.
             agent = await WaitForAgentAsync(hub, projectId, TimeSpan.FromSeconds(30), ctx.RequestAborted);
             if (agent is null)
             {
                 ctx.Response.StatusCode = 504;
                 await ctx.Response.WriteAsync(
-                    $"'{projectId}' was asked to start but did not register an MCP endpoint within 30s.");
-                return;
+                    $"'{projectId}' was asked to start but did not register an endpoint within 30s.");
+                return null;
             }
         }
 
+        return agent;
+    }
+
+    private static async Task HandleMcpProxyAsync(HttpContext ctx, RegistryHub hub, IInstanceSpawner? spawner)
+    {
+        var agent = await EnsureAgentEndpointAsync(ctx, hub, spawner, enableMcp: true);
+        if (agent is null) return;
+
         await ProxyAsync(ctx, agent.Info.Endpoint!);
+    }
+
+    private static async Task HandleClientWsProxyAsync(HttpContext ctx, RegistryHub hub, IInstanceSpawner? spawner)
+    {
+        var agent = await EnsureAgentEndpointAsync(ctx, hub, spawner, enableMcp: false);
+        if (agent is null) return;
+
+        var baseUri = new Uri(agent.Info.Endpoint!.TrimEnd('/') + "/ws");
+        var wsScheme = baseUri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ? "wss" : "ws";
+        var wsUri = new UriBuilder(baseUri) { Scheme = wsScheme }.Uri;
+
+        using var upstream = new ClientWebSocket();
+        try
+        {
+            await upstream.ConnectAsync(wsUri, ctx.RequestAborted);
+        }
+        catch (Exception ex) when (ex is WebSocketException or HttpRequestException)
+        {
+            ctx.Response.StatusCode = 502;
+            await ctx.Response.WriteAsync($"Could not open WebSocket to '{wsUri}': {ex.Message}");
+            return;
+        }
+
+        using var downstream = await ctx.WebSockets.AcceptWebSocketAsync();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+
+        var t1 = PumpWebSocketAsync(downstream, upstream, cts.Token);
+        var t2 = PumpWebSocketAsync(upstream, downstream, cts.Token);
+        await Task.WhenAny(t1, t2);
+        // Allow the opposite direction a short grace window to relay the Close frame and complete the handshake.
+        await Task.WhenAny(Task.WhenAll(t1, t2), Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None));
+        cts.Cancel();
+        try { await Task.WhenAll(t1, t2); } catch { /* normal socket termination */ }
+    }
+
+    private static async Task PumpWebSocketAsync(WebSocket source, WebSocket target, CancellationToken ct)
+    {
+        var buffer = new byte[16 * 1024];
+        try
+        {
+            while (source.State is WebSocketState.Open or WebSocketState.CloseSent
+                && target.State is WebSocketState.Open or WebSocketState.CloseReceived
+                && !ct.IsCancellationRequested)
+            {
+                var result = await source.ReceiveAsync(buffer, ct);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    if (target.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                    {
+                        await target.CloseOutputAsync(
+                            result.CloseStatus ?? WebSocketCloseStatus.NormalClosure,
+                            result.CloseStatusDescription,
+                            CancellationToken.None);
+                    }
+                    break;
+                }
+                if (target.State == WebSocketState.Open)
+                {
+                    await target.SendAsync(
+                        buffer.AsMemory(0, result.Count),
+                        result.MessageType,
+                        result.EndOfMessage,
+                        ct);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (WebSocketException) { }
     }
 
     private enum ResolveKind { Found, Ambiguous, NotFound }
@@ -498,6 +634,13 @@ public static class RegistryEndpoints
             return new ResolvedProject(ResolveKind.Found, project, []);
 
         var matches = new List<RegistryHub.ProjectMatch>(hub.FindByName(project));
+
+        var scratchpad = SPLA.Domain.Project.ProjectFactory.EnsurePersonalScratchpad();
+        if (string.Equals(project, SPLA.Domain.Project.ProjectFactory.ScratchpadName, StringComparison.OrdinalIgnoreCase)
+            && !matches.Any(m => string.Equals(m.ProjectId, scratchpad, StringComparison.OrdinalIgnoreCase)))
+        {
+            matches.Add(new RegistryHub.ProjectMatch(scratchpad, SPLA.Domain.Project.ProjectFactory.ScratchpadName));
+        }
 
         foreach (var id in SPLA.Domain.Settings.ConfigLoader.LoadRecentProjects())
         {
@@ -628,12 +771,188 @@ public static class RegistryEndpoints
         }
     }
 
+    internal static ProjectWizardCatalogResponse BuildWizardCatalog()
+    {
+        var capabilities = SPLA.MCP.Core.Agent.AgentFeatureCatalog.Order
+            .Where(id => !SPLA.MCP.Core.Agent.AgentFeatureCatalog.IsImplied(id))
+            .Select(id => new WizardCapabilityDto
+            {
+                Id = id,
+                Description = SPLA.MCP.Core.Agent.AgentFeatureCatalog.DescriptionOf(id) ?? "",
+                Requires = SPLA.MCP.Core.Agent.AgentFeatureCatalog.RequiresOf(id)
+                    .Where(d => !SPLA.MCP.Core.Agent.AgentFeatureCatalog.IsImplied(d))
+                    .ToList()
+            })
+            .ToList();
+
+        var machine = SPLA.Domain.Settings.ConfigLoader.LoadAndResolve(null);
+        var pluginsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "plugins");
+        var plugins = SPLA.MCP.Core.Plugins.PluginManager
+            .DiscoverPlugins(machine, pluginsDir)
+            .Select(p => new WizardPluginDto
+            {
+                Id = p.Meta.Id,
+                Name = p.Meta.Metadata.TryGetValue("name", out var n) && !string.IsNullOrWhiteSpace(n) ? n : p.Meta.Id,
+                Description = p.Meta.Description ?? ""
+            })
+            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var models = machine.Models
+            .Select(m => new WizardModelDto
+            {
+                Id = m.Id,
+                Label = m.Entry.DisplayName,
+                ConnectionName = m.Connection.DisplayName,
+                IsDefault = string.Equals(m.Id, machine.DefaultModelId, StringComparison.OrdinalIgnoreCase)
+            })
+            .ToList();
+
+        var defaultDir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return new ProjectWizardCatalogResponse
+        {
+            Capabilities = capabilities,
+            Plugins = plugins,
+            Models = models,
+            MachineDefaultModelId = machine.DefaultModelId,
+            DefaultParentDir = defaultDir
+        };
+    }
+
+    internal static BrowseDirsResponse BrowseDirectories(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var drives = DriveInfo.GetDrives()
+                    .Where(d => d.IsReady)
+                    .Select(d => new BrowseDirEntryDto
+                    {
+                        Name = d.RootDirectory.FullName,
+                        Path = d.RootDirectory.FullName,
+                        HasManifest = false
+                    })
+                    .ToList();
+                return new BrowseDirsResponse { CurrentPath = "", ParentPath = null, Exists = true, Directories = drives };
+            }
+            rawPath = "/";
+        }
+
+        string full;
+        try { full = Path.GetFullPath(rawPath.Trim()); }
+        catch { return new BrowseDirsResponse { CurrentPath = rawPath.Trim(), Exists = false }; }
+
+        if (!Directory.Exists(full))
+        {
+            return new BrowseDirsResponse
+            {
+                CurrentPath = full,
+                ParentPath = Directory.GetParent(full)?.FullName,
+                Exists = false
+            };
+        }
+
+        var manifests = Array.Empty<string>();
+        try
+        {
+            manifests = Directory.GetFiles(full, "*.spla")
+                .Select(Path.GetFileName)
+                .OfType<string>()
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch { /* inaccessible manifests stay empty */ }
+
+        var dirs = new List<BrowseDirEntryDto>();
+        try
+        {
+            foreach (var d in Directory.GetDirectories(full).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+            {
+                var info = new DirectoryInfo(d);
+                if ((info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                var hasManifest = false;
+                try { hasManifest = Directory.EnumerateFiles(d, "*.spla").Any(); }
+                catch { /* unreadable subfolder */ }
+                dirs.Add(new BrowseDirEntryDto
+                {
+                    Name = info.Name,
+                    Path = d,
+                    HasManifest = hasManifest
+                });
+            }
+        }
+        catch { /* permission denied listing subdirectories */ }
+
+        return new BrowseDirsResponse
+        {
+            CurrentPath = full,
+            ParentPath = Directory.GetParent(full)?.FullName,
+            Exists = true,
+            ExistingManifests = [.. manifests],
+            Directories = dirs
+        };
+    }
+
+    private static async Task<IResult> HandleCreateProjectWizardAsync(HttpContext ctx, RegistryHub hub)
+    {
+        CreateProjectWizardRequest? req;
+        try
+        {
+            req = await JsonSerializer.DeserializeAsync<CreateProjectWizardRequest>(
+                ctx.Request.Body, RegistryJson.Options, ctx.RequestAborted);
+        }
+        catch (JsonException)
+        {
+            return Results.Json(new { error = "Invalid JSON payload." }, statusCode: 400);
+        }
+
+        if (req is null || string.IsNullOrWhiteSpace(req.Name) || string.IsNullOrWhiteSpace(req.Directory))
+            return Results.Json(new { error = "Project name and folder are required." }, statusCode: 400);
+
+        var targetDir = req.Directory.Trim();
+        if (req.CreateSubfolder)
+        {
+            var invalid = Path.GetInvalidFileNameChars();
+            var seg = new string(req.Name.Trim().Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim('.', ' ');
+            if (seg.Length == 0) seg = "project";
+            targetDir = Path.Combine(targetDir, seg);
+        }
+
+        var explicitCapabilities = req.AllCapabilitiesEnabled
+            ? null
+            : SPLA.MCP.Core.Agent.AgentFeatureCatalog.Resolve(req.Capabilities ?? []).ToList();
+
+        try
+        {
+            var manifestPath = SPLA.Domain.Project.ProjectFactory.CreateConfigured(
+                targetDir, req.Name, explicitCapabilities, req.Plugins, req.DefaultModelId);
+            SPLA.Domain.Settings.ConfigLoader.AddRecentProject(manifestPath);
+            hub.NotifyChanged();
+            return Results.Json(
+                new CreateProjectWizardResponse { ProjectId = manifestPath, Name = StableName(manifestPath) },
+                RegistryJson.Options);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.Json(new { error = ex.Message }, statusCode: 409);
+        }
+        catch (ArgumentException ex)
+        {
+            return Results.Json(new { error = ex.Message }, statusCode: 400);
+        }
+    }
+
     private static bool Authorized(HttpContext ctx, string? token)
     {
         if (string.IsNullOrWhiteSpace(token)) return true;
 
         var header = ctx.Request.Headers.Authorization.ToString();
-        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(header["Bearer ".Length..].Trim(), token, StringComparison.Ordinal);
+        if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(header["Bearer ".Length..].Trim(), token, StringComparison.Ordinal))
+            return true;
+
+        var queryToken = ctx.Request.Query["token"].FirstOrDefault();
+        return string.Equals(queryToken, token, StringComparison.Ordinal);
     }
 }

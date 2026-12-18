@@ -12,6 +12,7 @@ import WorkspaceShell from "./Workspace/WorkspaceShell.vue";
 import Terminal from "./Terminal.vue";
 import TaskPanel from "./TaskPanel.vue";
 import Hub from "./Hub.vue";
+import NewProjectSurface from "./NewProjectSurface.vue";
 import SessionsPanel from "./SessionsPanel.vue";
 
 // name → Vue component. Populated incrementally as each surface is migrated (Phases 3-7).
@@ -36,5 +37,6 @@ export const surfaces: Record<string, Component> = {
   // Served by the registry hub rather than an agent, and speaks the registry protocol instead of the
   // chat one — see main.ts, which skips the chat socket entirely for this surface.
   hub: Hub,
+  newProject: NewProjectSurface,
   sessions: SessionsPanel,
 };

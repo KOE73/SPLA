@@ -566,6 +566,8 @@ public static class SettingsResolver
                 r.PeerHardCap = defaults.Agent.PeerHardCap ?? r.PeerHardCap;
                 r.SelfFeedingCap = defaults.Agent.SelfFeedingCap ?? r.SelfFeedingCap;
                 r.Capabilities = defaults.Agent.Capabilities ?? r.Capabilities;
+                if (!string.IsNullOrWhiteSpace(defaults.Agent.Model))
+                    defaultModelId = defaults.Agent.Model.Trim();
                 AddTrustedDomains(r, defaults.Agent.TrustedDomains);
             }
             if (defaults.Mcp != null)
@@ -641,6 +643,8 @@ public static class SettingsResolver
                 r.PeerHardCap = project.Agent.PeerHardCap ?? r.PeerHardCap;
                 r.SelfFeedingCap = project.Agent.SelfFeedingCap ?? r.SelfFeedingCap;
                 r.Capabilities = project.Agent.Capabilities ?? r.Capabilities;
+                if (!string.IsNullOrWhiteSpace(project.Agent.Model))
+                    defaultModelId = project.Agent.Model.Trim();
                 AddTrustedDomains(r, project.Agent.TrustedDomains);
             }
             if (project.Mcp != null)

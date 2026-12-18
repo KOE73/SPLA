@@ -52,7 +52,7 @@ public partial class MainWindow : Window
 
         try
         {
-            Helpers.WebViewBridge.Attach(Browser, ApplyProjectTitle);
+            Helpers.WebViewBridge.Attach(Browser, ApplyProjectTitle, this);
             Helpers.WebViewDpiSync.Track(this, Browser);
             // A restarted service binds a fresh ephemeral port, so the old URL is dead. Following the
             // event is what turns "the agent came back" into a window that works again rather than one
@@ -75,9 +75,9 @@ public partial class MainWindow : Window
     {
         var flyout = new MenuFlyout();
 
-        var newItem = new MenuItem { Header = "New Project…" };
-        newItem.Click += async (_, _) => await NewProjectAsync();
-        flyout.Items.Add(newItem);
+        var scratchpadItem = new MenuItem { Header = "Scratchpad (Quick Chat)" };
+        scratchpadItem.Click += (_, _) => LaunchProject(ProjectFactory.EnsurePersonalScratchpad());
+        flyout.Items.Add(scratchpadItem);
 
         var openItem = new MenuItem { Header = "Open Project…" };
         openItem.Click += async (_, _) => await OpenProjectAsync();
@@ -97,40 +97,6 @@ public partial class MainWindow : Window
         }
 
         flyout.ShowAt((Control)sender!);
-    }
-
-    private async Task NewProjectAsync()
-    {
-        var storage = StorageProvider;
-        if (storage == null) return;
-
-        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = "Choose a folder for the new project", AllowMultiple = false
-        });
-        var dir = folders.FirstOrDefault()?.TryGetLocalPath();
-        if (dir == null) return;
-
-        // Folder name doubles as project name; a proper "name this project" dialog is a separate
-        // piece of work — this just stops hand-writing the manifest that ProjectFactory now owns.
-        var name = Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar));
-
-        try
-        {
-            // Picking a folder that already holds exactly one project is not a mistake worth an
-            // error — it is how people open one, so honour the obvious intent. Two manifests stays
-            // an error: the factory refuses to add a third, and choosing between the two would be
-            // the arbitrary pick that FindProjectFile just stopped making.
-            var existing = Directory.GetFiles(dir, "*.spla");
-            var manifestPath = existing.Length == 1
-                ? existing[0]
-                : ProjectFactory.Create(dir, name, ProjectProfiles.Default);
-            LaunchProject(manifestPath);
-        }
-        catch (Exception ex)
-        {
-            TitleText.Text = "— " + ex.Message;
-        }
     }
 
     private async Task OpenProjectAsync()

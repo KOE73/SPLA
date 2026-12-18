@@ -138,7 +138,8 @@ internal static class ServeCommand
             () => new StatusFrame
             {
                 State = InstanceStates.Name(registry.State(TimeSpan.FromMinutes(10))),
-                Clients = host.ClientCount
+                Clients = host.ClientCount,
+                Chats = ProjectHubChats(registry)
             },
             onStop,
             loggers.CreateLogger("registry"));
@@ -146,6 +147,27 @@ internal static class ServeCommand
         registrar.Start();
         Console.WriteLine($"Registering with hub {registryUrl}.");
         return registrar;
+    }
+
+    private static List<HubChatSummaryDto> ProjectHubChats(AgentRuntimeRegistry registry)
+    {
+        try
+        {
+            return registry.Open(null).Chats.List()
+                .Select(c => new HubChatSummaryDto
+                {
+                    Id = c.Id,
+                    Title = c.Title,
+                    UpdatedAt = c.UpdatedAt,
+                    State = string.IsNullOrWhiteSpace(c.State) ? "idle" : c.State,
+                    As = c.As
+                })
+                .ToList();
+        }
+        catch
+        {
+            return [];
+        }
     }
 
     private static void InstallCrashLogging(ILoggerFactory loggerFactory)

@@ -39,6 +39,7 @@ public sealed class RegistryHub
     {
         public InstanceState State { get; set; } = InstanceState.Idle;
         public int Clients { get; set; }
+        public List<HubChatSummaryDto>? Chats { get; set; }
         public DateTimeOffset LastSeen { get; set; } = DateTimeOffset.UtcNow;
     }
 
@@ -97,6 +98,8 @@ public sealed class RegistryHub
         return new Registration(this, id);
     }
 
+    public void NotifyChanged() => Changed?.Invoke();
+
     /// <summary>Records what an instance says it is doing. Unknown ids are ignored: a status that
     /// arrives after the channel closed is late news, not an error worth failing a socket over.</summary>
     public void Report(string instanceId, StatusFrame status)
@@ -106,6 +109,7 @@ public sealed class RegistryHub
         InstanceStates.TryParse(status.State, out var state);
         entry.State = state;
         entry.Clients = status.Clients;
+        entry.Chats = status.Chats;
         entry.LastSeen = DateTimeOffset.UtcNow;
         Changed?.Invoke();
     }
@@ -122,7 +126,8 @@ public sealed class RegistryHub
                 State = InstanceStates.Name(e.State),
                 Clients = e.Clients,
                 Kind = e.Kind,
-                LastSeen = e.LastSeen
+                LastSeen = e.LastSeen,
+                Chats = e.Chats
             })
             .ToList();
 

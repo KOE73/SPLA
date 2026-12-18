@@ -12,15 +12,28 @@
   <div class="hub">
     <header class="hub-head">
       <h1>{{ t('Projects') }}</h1>
+      <div class="hub-mode-tabs">
+        <button
+          class="hub-mode-btn"
+          :class="{ active: hubView === 'workspace' }"
+          @click="setHubView('workspace')"
+        >{{ t('Workspace') }}</button>
+        <button
+          class="hub-mode-btn"
+          :class="{ active: hubView === 'manage' }"
+          @click="setHubView('manage')"
+        >{{ t('Manage') }}</button>
+      </div>
       <span class="hub-conn" :class="{ off: !connected }">
         {{ connected ? "watching" : "hub unreachable" }}
       </span>
       <span class="hub-head-spacer"></span>
+      <button class="hub-new-btn" @click="wizardOpen = true">{{ t('+ New Project') }}</button>
       <!-- The tray's own "Close" opens this window instead of acting whenever anything is still
            working, precisely so this button is here to be reached for — the one place that can both
            show what's still running and let it be discarded anyway. -->
       <button
-        v-if="anyRunning"
+        v-if="hubView === 'manage' && anyRunning"
         class="hub-killall"
         :disabled="killingAll"
         :title="t('Force-closes every running project at once, discarding any work in progress')"
@@ -30,7 +43,103 @@
       </button>
     </header>
 
-    <div class="hub-scroll">
+    <div v-if="hubView === 'workspace'" class="hub-ws-shell">
+      <aside class="hub-ws-side">
+        <div class="hub-ws-top">
+          <input
+            v-model="wsFilter"
+            class="hub-ws-search"
+            :placeholder="t('Search projects and chats…')"
+            spellcheck="false"
+          >
+          <div class="hub-ws-tabs">
+            <button
+              class="hub-ws-tab"
+              :class="{ active: wsGrouping === 'tree' }"
+              @click="setWsGrouping('tree')"
+            >{{ t('Tree') }}</button>
+            <button
+              class="hub-ws-tab"
+              :class="{ active: wsGrouping === 'status' }"
+              @click="setWsGrouping('status')"
+            >{{ t('By Status') }}</button>
+          </div>
+        </div>
+
+        <div class="hub-ws-list">
+          <template v-if="wsGrouping === 'tree'">
+            <div
+              v-for="p in treeProjects"
+              :key="p.projectId"
+              class="tree-project"
+              :class="{ missing: !p.exists, active: p.projectId === activeProjectId }"
+            >
+              <div class="tree-proj-row" @click="toggleExpand(p)">
+                <span class="tree-caret">{{ isExpanded(p.projectId) ? '▾' : '▸' }}</span>
+                <span class="dot" :class="projectDotClass(p)"></span>
+                <span class="tree-proj-name" :title="p.projectId">
+                  {{ p.isScratchpad ? '📝 ' + (p.name || p.projectId) : (p.name || p.projectId) }}
+                </span>
+                <button
+                  v-if="p.exists"
+                  class="tree-add-chat"
+                  :title="t('New chat in project')"
+                  @click.stop="newChatInProject(p)"
+                >+</button>
+              </div>
+
+              <div v-if="isExpanded(p.projectId)" class="tree-chats">
+                <div
+                  v-for="c in filteredChatsOf(p)"
+                  :key="c.id"
+                  class="tree-chat-row"
+                  :class="{ active: p.projectId === activeProjectId && c.id === store.currentChat }"
+                  @click="selectProjectChat(p, c.id)"
+                >
+                  <span class="chat-dot" :class="`st-${c.state || 'idle'}`" :title="c.state">●</span>
+                  <span class="tree-chat-title">{{ c.title || c.id }}</span>
+                  <span v-if="c.as" class="tree-chat-role">{{ c.as }}</span>
+                </div>
+                <div v-if="filteredChatsOf(p).length === 0" class="tree-empty">
+                  {{ t('No chats yet') }}
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <template v-else>
+            <div v-for="sec in statusSections" :key="sec.key" class="status-group">
+              <div class="status-group-head">{{ sec.label }} ({{ sec.items.length }})</div>
+              <div
+                v-for="item in sec.items"
+                :key="item.project.projectId + ':' + item.chat.id"
+                class="tree-chat-row status-row"
+                :class="{ active: item.project.projectId === activeProjectId && item.chat.id === store.currentChat }"
+                @click="selectProjectChat(item.project, item.chat.id)"
+              >
+                <span class="chat-dot" :class="`st-${item.chat.state || 'idle'}`">●</span>
+                <div class="status-chat-main">
+                  <span class="tree-chat-title">{{ item.chat.title || item.chat.id }}</span>
+                  <span class="status-proj-badge">{{ item.project.name || item.project.projectId }}</span>
+                </div>
+              </div>
+            </div>
+            <div v-if="statusSections.length === 0" class="tree-empty">{{ t('No chats matching filter.') }}</div>
+          </template>
+        </div>
+      </aside>
+
+      <div class="hub-ws-main">
+        <div v-if="connectingError" class="hub-ws-banner">{{ connectingError }}</div>
+        <DockWorkspace v-if="activeProjectId" />
+        <div v-else class="hub-ws-empty">
+          <div class="hub-ws-empty-title">{{ t('Pick a project or chat on the left') }}</div>
+          <div class="hub-ws-empty-sub">{{ t('Stopped projects start automatically when you open a chat or create a new one.') }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else class="hub-scroll">
       <div v-if="projects.length === 0" class="hub-empty">
         {{ t('Nothing here yet. A project appears once it has been opened or started at least once.') }}
       </div>
@@ -122,29 +231,199 @@
       <select class="hub-bar-select" v-model="theme" @change="onThemeChange">
         <option v-for="opt in themeOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
       </select>
-      <span class="hub-bar-label">{{ t('Order') }}</span>
-      <select class="hub-bar-select" v-model="sortMode" @change="onSortChange">
-        <option v-for="o in sortOptions" :key="o.value" :value="o.value" :title="o.hint">{{ o.label }}</option>
-      </select>
+      <template v-if="hubView === 'manage'">
+        <span class="hub-bar-label">{{ t('Order') }}</span>
+        <select class="hub-bar-select" v-model="sortMode" @change="onSortChange">
+          <option v-for="o in sortOptions" :key="o.value" :value="o.value" :title="o.hint">{{ o.label }}</option>
+        </select>
+      </template>
       <span class="hub-bar-spacer"></span>
       <button class="hub-bar-icon" :title="t('Settings')" @click="openSettings">
         <Icon name="settings" :size="18" :weight="2" />
       </button>
     </footer>
+
+    <div v-if="wizardOpen" class="wizard-modal-backdrop" @click.self="wizardOpen = false">
+      <div class="wizard-modal">
+        <NewProjectWizard @created="onWizardCreated" @cancel="wizardOpen = false" />
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { t } from "../i18n";
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { registryClient, type KnownProject } from "../protocol/RegistryClient";
+import {
+  registryClient,
+  type CreateProjectWizardResponse,
+  type HubChatSummary,
+  type KnownProject,
+} from "../protocol/RegistryClient";
+import { client } from "../protocol/SplaClient";
+import { store } from "../state/store";
+import { forgetAllSessions, openChat } from "../state/chatSessions";
+import { openOverlay } from "../state/overlay";
 import { applyTheme, SYSTEM_THEME } from "../state/appearance";
 import Icon from "../dock/Icon.vue";
+import DockWorkspace from "../dock/DockWorkspace.vue";
+import NewProjectWizard from "./NewProjectWizard.vue";
 
 const projects = ref<KnownProject[]>([]);
 const connected = ref(false);
 const busy = ref<string | null>(null);
 const rowMessage = ref<{ id: string; text: string; bad: boolean } | null>(null);
+const wizardOpen = ref(false);
+
+type HubView = "workspace" | "manage";
+const hubView = ref<HubView>(localStorage.getItem("spla.hub.view") === "manage" ? "manage" : "workspace");
+function setHubView(v: HubView) {
+  hubView.value = v;
+  localStorage.setItem("spla.hub.view", v);
+}
+
+type WsGrouping = "tree" | "status";
+const wsGrouping = ref<WsGrouping>(localStorage.getItem("spla.hub.wsGrouping") === "status" ? "status" : "tree");
+function setWsGrouping(g: WsGrouping) {
+  wsGrouping.value = g;
+  localStorage.setItem("spla.hub.wsGrouping", g);
+}
+
+const wsFilter = ref("");
+const expandedProjects = ref<Record<string, boolean>>({});
+const activeProjectId = ref<string | null>(null);
+const connectingError = ref("");
+
+function projectDotClass(p: KnownProject): string {
+  const chats = p.chats ?? [];
+  if (chats.some(c => c.state === "waiting" || c.state === "stalled")) return "wait";
+  if (chats.some(c => c.state === "working") || p.state === "working") return "work";
+  return p.state ? "on" : "off";
+}
+
+function isExpanded(projectId: string): boolean {
+  if (wsFilter.value.trim()) return true;
+  if (projectId in expandedProjects.value) return expandedProjects.value[projectId];
+  const p = projects.value.find(x => x.projectId === projectId);
+  return !!p?.isScratchpad || !!p?.state;
+}
+
+function toggleExpand(p: KnownProject) {
+  expandedProjects.value = {
+    ...expandedProjects.value,
+    [p.projectId]: !isExpanded(p.projectId),
+  };
+}
+
+const treeProjects = computed(() => {
+  const q = wsFilter.value.trim().toLowerCase();
+  const sorted = [...projects.value].sort((a, b) => {
+    if (!!a.isScratchpad !== !!b.isScratchpad) return a.isScratchpad ? -1 : 1;
+    return byName(a, b);
+  });
+  if (!q) return sorted;
+  return sorted.filter(p => {
+    const pName = (p.name || p.projectId).toLowerCase();
+    if (pName.includes(q)) return true;
+    return (p.chats ?? []).some(c => (c.title || c.id).toLowerCase().includes(q));
+  });
+});
+
+function filteredChatsOf(p: KnownProject): HubChatSummary[] {
+  const list = p.chats ?? [];
+  const q = wsFilter.value.trim().toLowerCase();
+  if (!q || (p.name || p.projectId).toLowerCase().includes(q)) return list;
+  return list.filter(c => (c.title || c.id).toLowerCase().includes(q));
+}
+
+const statusSections = computed(() => {
+  const q = wsFilter.value.trim().toLowerCase();
+  const rows: { project: KnownProject; chat: HubChatSummary }[] = [];
+  for (const p of projects.value) {
+    const pName = (p.name || p.projectId).toLowerCase();
+    for (const c of p.chats ?? []) {
+      const cName = (c.title || c.id).toLowerCase();
+      if (q && !pName.includes(q) && !cName.includes(q)) continue;
+      rows.push({ project: p, chat: c });
+    }
+  }
+  const byUpdated = (a: { chat: HubChatSummary }, b: { chat: HubChatSummary }) =>
+    (b.chat.updatedAt ?? "").localeCompare(a.chat.updatedAt ?? "");
+
+  const waiting = rows.filter(r => r.chat.state === "waiting" || r.chat.state === "stalled").sort(byUpdated);
+  const working = rows.filter(r => r.chat.state === "working").sort(byUpdated);
+  const recent = rows
+    .filter(r => r.chat.state !== "waiting" && r.chat.state !== "stalled" && r.chat.state !== "working")
+    .sort(byUpdated);
+
+  return [
+    { key: "waiting", label: t("Waiting"), items: waiting },
+    { key: "working", label: t("Working"), items: working },
+    { key: "recent", label: t("Recent"), items: recent },
+  ].filter(s => s.items.length > 0);
+});
+
+async function connectToProject(projectId: string): Promise<boolean> {
+  connectingError.value = "";
+  if (activeProjectId.value === projectId && store.connected) return true;
+
+  activeProjectId.value = projectId;
+  store.currentChat = null;
+  store.chats = [];
+  store.archivedChats = [];
+  forgetAllSessions();
+
+  const proto = location.protocol === "https:" ? "wss://" : "ws://";
+  const token = new URLSearchParams(location.search).get("token");
+  const qs = `project=${encodeURIComponent(projectId)}${token ? `&token=${encodeURIComponent(token)}` : ""}`;
+  const wsUrl = `${proto}${location.host}/registry/client-ws?${qs}`;
+
+  return await new Promise<boolean>(resolve => {
+    let settled = false;
+    let timer = 0;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      offWelcome();
+      resolve(ok);
+    };
+    const offWelcome = client.on("welcome", () => finish(true));
+    timer = window.setTimeout(() => {
+      connectingError.value = t("Timed out connecting to project instance.");
+      finish(false);
+    }, 35000);
+    client.switchEndpoint(wsUrl);
+  });
+}
+
+async function selectProjectChat(p: KnownProject, chatId: string) {
+  if (!p.exists) return;
+  expandedProjects.value = { ...expandedProjects.value, [p.projectId]: true };
+  const sameProject = activeProjectId.value === p.projectId && store.connected;
+  const ok = await connectToProject(p.projectId);
+  if (!ok) return;
+  if (sameProject) openChat(chatId);
+  else client.send("chat.open", { chatId });
+}
+
+async function newChatInProject(p: KnownProject) {
+  if (!p.exists) return;
+  expandedProjects.value = { ...expandedProjects.value, [p.projectId]: true };
+  const ok = await connectToProject(p.projectId);
+  if (!ok) return;
+  client.send("chat.new", {});
+}
+
+async function onWizardCreated(res: CreateProjectWizardResponse) {
+  wizardOpen.value = false;
+  await registryClient.refresh();
+  setHubView("workspace");
+  setWsGrouping("tree");
+  expandedProjects.value = { ...expandedProjects.value, [res.projectId]: true };
+  const ok = await connectToProject(res.projectId);
+  if (ok) client.send("chat.new", {});
+}
 
 // The hub has no project connection to save a scheme through (no "welcome"/"appearance.changed"
 // push here — that's SplaClient's job, and the hub only speaks RegistryClient) — so it goes through
@@ -227,6 +506,10 @@ function onThemeChange() {
 }
 
 function openSettings() {
+  if (hubView.value === "workspace" && activeProjectId.value && store.connected) {
+    openOverlay("settings");
+    return;
+  }
   window.open("/?surface=settings", "spla-settings", "width=640,height=720,resizable=yes");
 }
 
@@ -249,6 +532,7 @@ onMounted(() => {
 onUnmounted(() => {
   disposers.forEach(d => d());
   registryClient.dispose();
+  client.disconnect();
 });
 
 function describe(p: KnownProject): string {
@@ -574,4 +858,238 @@ async function forget(p: KnownProject) {
   border-radius: var(--radius-sm);
 }
 .hub-bar-icon:hover { color: var(--accent); }
+
+.hub-mode-tabs {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.hub-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.hub-mode-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.hub-new-btn {
+  flex-shrink: 0;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.hub-new-btn:hover { filter: brightness(1.08); }
+
+.hub-ws-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+}
+.hub-ws-side {
+  width: 280px;
+  min-width: 220px;
+  max-width: 380px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  min-height: 0;
+}
+.hub-ws-top {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.hub-ws-search {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  font: inherit;
+  font-size: var(--fs-xs);
+}
+.hub-ws-search:focus { outline: none; border-color: var(--accent); }
+.hub-ws-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.hub-ws-tab {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.hub-ws-tab.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.hub-ws-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tree-project.missing { opacity: .6; }
+.tree-proj-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+}
+.tree-proj-row:hover { background: var(--elevated); }
+.tree-project.active > .tree-proj-row { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tree-caret { font-size: 11px; color: var(--muted); width: 10px; }
+.tree-proj-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-add-chat {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+  padding: 0 5px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.tree-add-chat:hover { border-color: var(--accent); color: var(--accent); }
+.tree-chats {
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+.tree-chat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--fs-xs);
+}
+.tree-chat-row:hover { background: var(--elevated); }
+.tree-chat-row.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tree-chat-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-chat-role {
+  font-size: 10px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.tree-empty {
+  padding: 4px 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.chat-dot { font-size: 9px; flex-shrink: 0; }
+.chat-dot.st-waiting, .chat-dot.st-stalled, .dot.wait { color: var(--warn, #f59e0b); background: transparent; }
+.dot.wait { background: var(--warn, #f59e0b); }
+.chat-dot.st-working, .dot.work { color: var(--accent); }
+.dot.work { background: var(--accent); }
+.chat-dot.st-idle { color: var(--muted); opacity: .55; }
+.status-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.status-group-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 4px 6px 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.status-chat-main { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.status-proj-badge { font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.hub-ws-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.hub-ws-main > :deep(.dock-shell) { flex: 1 1 auto; min-height: 0; }
+.hub-ws-banner {
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+  font-size: var(--fs-xs);
+}
+.hub-ws-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted);
+  padding: 24px;
+  text-align: center;
+}
+.hub-ws-empty-title { font-size: var(--fs-md, 15px); color: var(--text); font-weight: 600; }
+.hub-ws-empty-sub { font-size: var(--fs-xs); max-width: 380px; }
+
+.wizard-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: color-mix(in srgb, black 45%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.wizard-modal {
+  width: min(680px, 100%);
+  height: min(600px, 90vh);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+}
 </style>

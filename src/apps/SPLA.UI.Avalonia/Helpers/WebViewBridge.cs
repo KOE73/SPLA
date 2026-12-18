@@ -1,7 +1,9 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using SPLA.Platform;
 
@@ -28,12 +30,13 @@ namespace SPLA.UI.Avalonia.Helpers;
 /// </summary>
 public static class WebViewBridge
 {
-    public static void Attach(NativeWebView browser, Action<string?>? onProjectChanged = null)
+    public static void Attach(NativeWebView browser, Action<string?>? onProjectChanged = null, Window? hostWindow = null)
     {
-        browser.WebMessageReceived += (_, e) => Handle(e.Body, onProjectChanged);
+        browser.WebMessageReceived += (_, e) => Handle(browser, e.Body, onProjectChanged, hostWindow);
     }
 
-    private static void Handle(string? message, Action<string?>? onProjectChanged)
+    private static void Handle(
+        NativeWebView browser, string? message, Action<string?>? onProjectChanged, Window? hostWindow)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
 
@@ -104,6 +107,28 @@ public static class WebViewBridge
                     foreach (var a in args) psi.ArgumentList.Add(a);
                     psi.ArgumentList.Add(projectId!);
                     Process.Start(psi);
+                });
+                break;
+
+            case "closeWindow" when hostWindow is not null:
+                Dispatcher.UIThread.Post(() => hostWindow.Close());
+                break;
+
+            case "pickFolder" when hostWindow?.StorageProvider is { } storage:
+                Dispatcher.UIThread.Post(async () =>
+                {
+                    try
+                    {
+                        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                        {
+                            Title = "Choose project folder",
+                            AllowMultiple = false
+                        });
+                        var dir = folders.FirstOrDefault()?.TryGetLocalPath();
+                        var json = JsonSerializer.Serialize(dir);
+                        await browser.InvokeScript($"window.splaOnFolderPicked && window.splaOnFolderPicked({json})");
+                    }
+                    catch { /* picker cancelled or window closing */ }
                 });
                 break;
         }

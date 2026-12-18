@@ -114,7 +114,10 @@ public sealed class InstanceRegistrar : IAsyncDisposable
         while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
         {
             var current = _readStatus();
-            var key = current.State + ":" + current.Clients;
+            var chatKey = current.Chats is null
+                ? ""
+                : string.Join("|", current.Chats.Select(c => $"{c.Id}:{c.State}:{c.Title}:{c.UpdatedAt}"));
+            var key = $"{current.State}:{current.Clients}:{chatKey}";
             if (key != last)
             {
                 last = key;

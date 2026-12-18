@@ -83,21 +83,13 @@ public partial class App : Application
                 splaFile = candidate;
             }
 
-            // Auto-detect in CWD. Two manifests in one folder is now a refusal rather than an
-            // arbitrary pick — but a window that fails to open says nothing to anybody, so the app
-            // starts project-less and the person can pick the one they meant from the project menu.
-            try
-            {
-                splaFile ??= ConfigLoader.FindProjectFile(Directory.GetCurrentDirectory());
-            }
-            catch (InvalidOperationException)
-            {
-                splaFile = null;
-            }
+            // No explicit project on the command line: land cleanly in the personal Scratchpad
+            // instead of sniffing CWD for an arbitrary manifest.
+            splaFile ??= SPLA.Domain.Project.ProjectFactory.EnsurePersonalScratchpad();
 
             // Scaffold new/empty project files before resolving so the first resolve
             // already sees the project name and ignore patterns.
-            if (splaFile != null) ConfigLoader.ScaffoldIfNew(splaFile);
+            ConfigLoader.ScaffoldIfNew(splaFile);
 
             ProjectFilePath = splaFile;
             ResolvedSettings = ConfigLoader.LoadAndResolve(splaFile);

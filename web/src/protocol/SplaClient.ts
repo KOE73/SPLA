@@ -23,6 +23,7 @@ export class SplaClient {
   private wireListeners = new Set<WireListener>();
   private reconnectTimer = 0;
   private attempts = 0;
+  private customUrl?: string;
 
   /**
    * How long to wait before each retry. Rises so a service that is genuinely gone is not hammered
@@ -46,7 +47,43 @@ export class SplaClient {
 
   connect(): void {
     const proto = location.protocol === "https:" ? "wss://" : "ws://";
-    this.ws = new WebSocket(proto + location.host + "/ws");
+    const url = this.customUrl ?? (proto + location.host + "/ws");
+    this.openSocket(url);
+  }
+
+  /**
+   * Connects (or switches) the active chat WebSocket to an explicit URL (e.g. the hub's
+   * `/registry/client-ws?project=...` proxy), tearing down any prior socket cleanly without
+   * triggering lost-connection retry noise for the old target.
+   */
+  switchEndpoint(wsUrl: string): void {
+    this.customUrl = wsUrl;
+    clearTimeout(this.reconnectTimer);
+    this.attempts = 0;
+    this.closeSocketSilently();
+    this.rejectPending(new Error("switched project endpoint"));
+    this.openSocket(wsUrl);
+  }
+
+  private closeSocketSilently(): void {
+    if (!this.ws) return;
+    this.ws.onopen = null;
+    this.ws.onclose = null;
+    this.ws.onmessage = null;
+    try { this.ws.close(); } catch { /* ignore */ }
+    this.ws = undefined;
+  }
+
+  private rejectPending(err: Error): void {
+    for (const [, p] of this.pending) {
+      clearTimeout(p.timer);
+      p.reject(err);
+    }
+    this.pending.clear();
+  }
+
+  private openSocket(url: string): void {
+    this.ws = new WebSocket(url);
     this.ws.onopen = () => {
       this.attempts = 0;
       this.send("hello", { clientName: "web", protocolVersion: "1" });
@@ -97,7 +134,7 @@ export class SplaClient {
 
   disconnect(): void {
     clearTimeout(this.reconnectTimer);
-    this.ws?.close();
+    this.closeSocketSilently();
   }
 
   /**

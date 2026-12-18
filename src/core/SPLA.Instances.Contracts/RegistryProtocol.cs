@@ -136,6 +136,17 @@ internal sealed class RegisterFrameConverter : JsonConverter<RegisterFrame>
             : null;
 }
 
+/// <summary>Compact chat status row published to the hub so cross-project workspaces can show
+/// live and sleeping chats across every project without opening per-project sockets first.</summary>
+public sealed class HubChatSummaryDto
+{
+    public string Id { get; set; } = "";
+    public string? Title { get; set; }
+    public string? UpdatedAt { get; set; }
+    public string State { get; set; } = "idle";
+    public string? As { get; set; }
+}
+
 /// <summary>What an instance is doing now. Pushed, never polled: a badge that updates on a poll is
 /// not a badge, and the channel already exists for registration.</summary>
 public sealed class StatusFrame
@@ -144,6 +155,8 @@ public sealed class StatusFrame
     public string State { get; set; } = "";
 
     public int Clients { get; set; }
+
+    public List<HubChatSummaryDto>? Chats { get; set; }
 }
 
 /// <summary>A stop relayed by the hub on somebody's behalf.</summary>
@@ -169,6 +182,8 @@ public sealed class RegisteredInstanceDto
     /// about staleness has the number rather than a boolean somebody else's clock decided.</summary>
     public DateTimeOffset LastSeen { get; set; }
 
+    public List<HubChatSummaryDto>? Chats { get; set; }
+
     /// <summary>
     /// The observer-side record for this row.
     ///
@@ -182,7 +197,8 @@ public sealed class RegisteredInstanceDto
         InstanceStates.TryParse(State, out var state);
         return new InstanceRecord(
             ProjectId, ProjectName, Info, state, Clients,
-            string.IsNullOrWhiteSpace(Kind) ? ParticipantKind.Agent : Kind);
+            string.IsNullOrWhiteSpace(Kind) ? ParticipantKind.Agent : Kind,
+            Chats);
     }
 }
 
@@ -226,6 +242,74 @@ public sealed class KnownProjectDto
     /// test. False for a stdio-only instance (<c>spla mcp</c>'s "own body" mode, a bare REPL): it holds
     /// the project but offers nothing a second MCP client could dial.</summary>
     public bool McpAvailable { get; set; }
+
+    public bool IsScratchpad { get; set; }
+
+    public List<HubChatSummaryDto>? Chats { get; set; }
+}
+
+public sealed class WizardCapabilityDto
+{
+    public string Id { get; set; } = "";
+    public string Description { get; set; } = "";
+    public List<string> Requires { get; set; } = [];
+}
+
+public sealed class WizardPluginDto
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+}
+
+public sealed class WizardModelDto
+{
+    public string Id { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string ConnectionName { get; set; } = "";
+    public bool IsDefault { get; set; }
+}
+
+public sealed class ProjectWizardCatalogResponse
+{
+    public List<WizardCapabilityDto> Capabilities { get; set; } = [];
+    public List<WizardPluginDto> Plugins { get; set; } = [];
+    public List<WizardModelDto> Models { get; set; } = [];
+    public string? MachineDefaultModelId { get; set; }
+    public string DefaultParentDir { get; set; } = "";
+}
+
+public sealed class BrowseDirEntryDto
+{
+    public string Name { get; set; } = "";
+    public string Path { get; set; } = "";
+    public bool HasManifest { get; set; }
+}
+
+public sealed class BrowseDirsResponse
+{
+    public string CurrentPath { get; set; } = "";
+    public string? ParentPath { get; set; }
+    public bool Exists { get; set; }
+    public List<string> ExistingManifests { get; set; } = [];
+    public List<BrowseDirEntryDto> Directories { get; set; } = [];
+}
+
+public sealed class CreateProjectWizardRequest
+{
+    public string Directory { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool CreateSubfolder { get; set; }
+    public bool AllCapabilitiesEnabled { get; set; } = true;
+    public List<string>? Capabilities { get; set; }
+    public List<string>? Plugins { get; set; }
+    public string? DefaultModelId { get; set; }
+}
+
+public sealed class CreateProjectWizardResponse
+{
+    public string ProjectId { get; set; } = "";
+    public string Name { get; set; } = "";
 }
 
 /// <summary>The listing a manager gets from <c>GET {hub}/registry/projects</c>.</summary>

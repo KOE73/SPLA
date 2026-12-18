@@ -35,12 +35,16 @@ public partial class SurfaceWindow : Window
     /// which is right for every surface that shows a project. The hub surface is the exception and the
     /// reason this exists: it is served by the registry hub, and the tray shell that opens it holds no
     /// project and never starts a service at all.</param>
-    public SurfaceWindow(string surface, string? title = null, string? query = null, string? baseUrl = null)
+    public SurfaceWindow(
+        string surface, string? title = null, string? query = null, string? baseUrl = null,
+        double? width = null, double? height = null)
         : this()
     {
         _surface = surface;
         _query = query;
         _baseUrl = baseUrl;
+        if (width is > 0) Width = width.Value;
+        if (height is > 0) Height = height.Value;
         var label = title ?? surface;
         Title = "SPLA — " + label;
         TitleText.Text = "— " + label;
@@ -50,7 +54,7 @@ public partial class SurfaceWindow : Window
     {
         try
         {
-            Helpers.WebViewBridge.Attach(Browser);
+            Helpers.WebViewBridge.Attach(Browser, hostWindow: this);
             Helpers.WebViewDpiSync.Track(this, Browser);
             var baseUrl = _baseUrl ?? await App.ServiceUrlAsync();
             _url = baseUrl.TrimEnd('/') + "/?surface=" + Uri.EscapeDataString(_surface)

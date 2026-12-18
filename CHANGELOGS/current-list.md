@@ -10,3 +10,8 @@ The release workflow publishes the separately authored versioned release notes.
 **Covers work since `v0.2.9`**, frozen in [`CHANGELOGS/v0.2.9.md`](v0.2.9.md).
 
 ---
+
+- Attachment URI scheme and binary bucket storage.
+- Arbitrary chat file attachments, dual drop zones, and Documents panel.
+- Personal Scratchpad default and Cross-Project Hub Workspace.
+- 4-step New Project Wizard (Tray and Hub only).

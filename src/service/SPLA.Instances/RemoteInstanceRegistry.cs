@@ -118,4 +118,17 @@ public static class RegistryRoutes
     /// project owns. A client that wants to see across every project on the box points here instead
     /// of guessing a project's own MCP address.</summary>
     public const string HubMcp = "/hub/mcp";
+
+    /// <summary>WebSocket proxying the chat protocol (<c>/ws</c>) from a hub UI directly to the
+    /// agent instance owning <c>?project=&lt;id&gt;</c> (starting the agent first if stopped).</summary>
+    public const string ClientWs = "/registry/client-ws";
+
+    /// <summary>GET catalog for the 4-step New Project Wizard (capabilities, installed plugins, machine models).</summary>
+    public const string WizardCatalog = "/registry/wizard-catalog";
+
+    /// <summary>GET subdirectory listing + existing manifest detection for project folder browsing.</summary>
+    public const string BrowseDirs = "/registry/browse-dirs";
+
+    /// <summary>POST creating a new <c>.spla</c> project from the 4-step wizard selections.</summary>
+    public const string CreateProject = "/registry/create-project";
 }

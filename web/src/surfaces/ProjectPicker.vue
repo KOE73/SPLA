@@ -19,41 +19,13 @@
       </div>
 
       <div v-if="error" class="picker-error">{{ error }}</div>
-
-      <div class="picker-footer">
-        <form v-if="showCreate" class="create-form" @submit.prevent="submitCreate">
-          <!-- Local/embedded takes a filesystem path for the manifest; server mode takes only a name
-               (the project lives in the user's own area). Replaces window.prompt, which the in-app
-               WebView2/preview browser does not support. -->
-          <input
-            v-if="!serverMode"
-            v-model="newPath"
-            class="create-input"
-            :placeholder="t('C:\\Projects\\Demo\\Demo.spla')"
-            spellcheck="false"
-            autofocus
-          >
-          <input
-            v-model="newName"
-            class="create-input"
-            :placeholder="t('Project name')"
-            spellcheck="false"
-            :autofocus="serverMode"
-          >
-          <div class="create-actions">
-            <button type="button" class="create-cancel" @click="cancelCreate">{{ t('Cancel') }}</button>
-            <button type="submit" class="create-ok" :disabled="!canCreate">{{ t('Create') }}</button>
-          </div>
-        </form>
-        <button v-else class="btn-new-project" @click="openCreate">{{ t('+ New Project…') }}</button>
-      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { t } from "../i18n";
-import { computed, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import { client } from "../protocol/SplaClient";
 import { store } from "../state/store";
 import { setCurrentProject } from "../state/project";
@@ -64,15 +36,6 @@ import ProjectListItem from "./ProjectListItem.vue";
 const emit = defineEmits<{ close: [] }>();
 const loading = ref(true);
 const error = ref<string | null>(null);
-
-// Inline "new project" form state (replaces window.prompt, unsupported in the embedded browser).
-// Server mode (authenticated user) asks only for a name; local/embedded also needs a manifest path.
-const serverMode = !!store.userName;
-const showCreate = ref(false);
-const newPath = ref("");
-const newName = ref("");
-const canCreate = computed(() =>
-  serverMode ? newName.value.trim().length > 0 : newPath.value.trim().length > 0);
 
 onMounted(async () => {
   try {
@@ -94,34 +57,6 @@ async function select(projectId: string) {
     applyContext(ctx);
   } catch (e) {
     error.value = "Failed to open project: " + e;
-    console.error(error.value);
-  }
-}
-
-function openCreate() {
-  error.value = null;
-  newPath.value = "";
-  newName.value = "";
-  showCreate.value = true;
-}
-
-function cancelCreate() {
-  showCreate.value = false;
-}
-
-async function submitCreate() {
-  if (!canCreate.value) return;
-  // Server mode: the project lives in the user's own area, so we send only a name. Local/embedded
-  // sends the manifest path; default the name from the filename when the user leaves it blank.
-  const manifestPath = serverMode ? undefined : newPath.value.trim();
-  const name = newName.value.trim()
-    || (manifestPath ? manifestPath.split(/[\\/]/).pop()?.replace(/\.spla$/i, "") || null : null);
-  try {
-    const ctx = await client.invoke<ProjectContextPayload>("project.create", { manifestPath, name });
-    showCreate.value = false;
-    applyContext(ctx);
-  } catch (e) {
-    error.value = "Failed to create project: " + e;
     console.error(error.value);
   }
 }

@@ -268,15 +268,15 @@ public sealed class AgentRuntime : IDisposable
                 Path.Combine(settings.WorkspacePath, ".spla"), instanceMode);
 
         _httpClient = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-        // Project tally goes through the broker only when a real project is open; the historical
-        // no-project path (cwd/.spla) is kept as-is so the tally never collides with the global file.
-        TokenUsageProject = new FileTokenUsageStore(
-            settings.ProjectFilePath != null
-                ? Path.Combine(
-                    settings.Project.GetBucket(SPLA.Domain.Project.IProjectBackend.RootBucket)
-                        .MapToHostDirectory()!,
-                    "token-usage.json")
-                : Path.Combine(settings.WorkspacePath, ".spla", "token-usage.json"));
+        // Project tally rides the project's root bucket when a manifest is open; no-project or
+        // virtual-backend sessions use an in-memory tally so we neither collide with ~/.spla's
+        // global token-usage.json nor pollute a CWD/workspace with a phantom .spla folder.
+        var projectRootDir = settings.ProjectFilePath != null
+            ? settings.Project.GetBucket(SPLA.Domain.Project.IProjectBackend.RootBucket).MapToHostDirectory()
+            : null;
+        TokenUsageProject = projectRootDir != null
+            ? new FileTokenUsageStore(Path.Combine(projectRootDir, "token-usage.json"))
+            : new SPLA.Domain.Agent.MemoryTokenUsageStore();
         TokenUsageGlobal = new FileTokenUsageStore(
             Path.Combine(SPLA.Domain.Settings.ConfigLoader.GetDefaultsDir(), "token-usage.json"));
 

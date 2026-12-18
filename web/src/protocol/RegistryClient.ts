@@ -12,6 +12,14 @@
  */
 import { t } from "../i18n";
 
+export interface HubChatSummary {
+  id: string;
+  title?: string;
+  updatedAt?: string;
+  state: string;
+  as?: string;
+}
+
 export interface KnownProject {
   projectId: string;
   name?: string;
@@ -24,6 +32,64 @@ export interface KnownProject {
    *  (`spla mcp`'s own-body mode, a bare REPL): it has the project but nothing to point a second
    *  MCP client at. */
   mcpAvailable?: boolean;
+  isScratchpad?: boolean;
+  chats?: HubChatSummary[] | null;
+}
+
+export interface WizardCapability {
+  id: string;
+  description: string;
+  requires: string[];
+}
+
+export interface WizardPlugin {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface WizardModel {
+  id: string;
+  label: string;
+  connectionName: string;
+  isDefault: boolean;
+}
+
+export interface ProjectWizardCatalog {
+  capabilities: WizardCapability[];
+  plugins: WizardPlugin[];
+  models: WizardModel[];
+  machineDefaultModelId?: string | null;
+  defaultParentDir: string;
+}
+
+export interface BrowseDirEntry {
+  name: string;
+  path: string;
+  hasManifest: boolean;
+}
+
+export interface BrowseDirsResult {
+  currentPath: string;
+  parentPath?: string | null;
+  exists: boolean;
+  existingManifests: string[];
+  directories: BrowseDirEntry[];
+}
+
+export interface CreateProjectWizardRequest {
+  directory: string;
+  name: string;
+  createSubfolder: boolean;
+  allCapabilitiesEnabled: boolean;
+  capabilities?: string[];
+  plugins?: string[];
+  defaultModelId?: string | null;
+}
+
+export interface CreateProjectWizardResponse {
+  projectId: string;
+  name: string;
 }
 
 type ProjectsListener = (projects: KnownProject[]) => void;
@@ -128,6 +194,30 @@ export class RegistryClient {
 
   saveAppearance(theme: string): void {
     void fetch(`/registry/appearance?theme=${encodeURIComponent(theme)}`, { method: "POST" }).catch(() => {});
+  }
+
+  async wizardCatalog(): Promise<ProjectWizardCatalog> {
+    const res = await fetch("/registry/wizard-catalog");
+    if (!res.ok) throw new Error(`wizard-catalog: ${res.status}`);
+    return await res.json();
+  }
+
+  async browseDirs(path?: string): Promise<BrowseDirsResult> {
+    const q = path ? `?path=${encodeURIComponent(path)}` : "";
+    const res = await fetch(`/registry/browse-dirs${q}`);
+    if (!res.ok) throw new Error(`browse-dirs: ${res.status}`);
+    return await res.json();
+  }
+
+  async createProject(req: CreateProjectWizardRequest): Promise<CreateProjectWizardResponse> {
+    const res = await fetch("/registry/create-project", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `create-project: ${res.status}`);
+    return body as CreateProjectWizardResponse;
   }
 
   dispose(): void {

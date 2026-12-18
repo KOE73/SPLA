@@ -18,6 +18,7 @@ namespace SPLA.Service;
 /// </summary>
 public sealed class RegistryHubHost
 {
+    private static readonly HttpClient AssetProxyHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
     private readonly WebApplication _app;
 
     private RegistryHubHost(WebApplication app, RegistryHub hub)
@@ -70,6 +71,57 @@ public sealed class RegistryHubHost
             ctx.Response.Headers.CacheControl = path.StartsWith("/assets/", StringComparison.Ordinal)
                 ? "public, max-age=31536000, immutable"
                 : "no-store";
+
+        static async Task<IResult> ProxyAgentAssetAsync(HttpContext ctx, RegistryHub hub, string relativePath, string? chatId = null)
+        {
+            var requestedProject = ctx.Request.Query["project"].FirstOrDefault();
+            var candidates = new List<RegisteredInstanceDto>();
+            if (!string.IsNullOrWhiteSpace(requestedProject) && hub.FindAgent(requestedProject) is { } exact)
+            {
+                candidates.Add(exact);
+            }
+            else if (!string.IsNullOrWhiteSpace(chatId))
+            {
+                foreach (var a in hub.List().Where(e => e.Kind == ParticipantKind.Agent && !string.IsNullOrEmpty(e.Info.Endpoint)))
+                {
+                    if (a.Chats?.Any(c => string.Equals(c.Id, chatId, StringComparison.Ordinal)) == true)
+                        candidates.Add(a);
+                }
+            }
+            if (candidates.Count == 0)
+            {
+                candidates.AddRange(hub.List().Where(e => e.Kind == ParticipantKind.Agent && !string.IsNullOrEmpty(e.Info.Endpoint)));
+            }
+
+            foreach (var agent in candidates)
+            {
+                var upstreamUrl = agent.Info.Endpoint!.TrimEnd('/') + relativePath + ctx.Request.QueryString.Value;
+                try
+                {
+                    using var resp = await AssetProxyHttp.GetAsync(upstreamUrl, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted);
+                    if (!resp.IsSuccessStatusCode) continue;
+                    var bytes = await resp.Content.ReadAsByteArrayAsync(ctx.RequestAborted);
+                    var contentType = resp.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
+                    if (resp.Content.Headers.ContentDisposition?.FileNameStar is { Length: > 0 } dlName)
+                        return Results.File(bytes, contentType, dlName);
+                    return Results.Bytes(bytes, contentType);
+                }
+                catch { /* try next candidate */ }
+            }
+            return Results.NotFound();
+        }
+
+        app.MapGet("/chat-image/{chatId}/{file}", (HttpContext ctx, string chatId, string file) =>
+            ProxyAgentAssetAsync(ctx, hub, $"/chat-image/{Uri.EscapeDataString(chatId)}/{Uri.EscapeDataString(file)}", chatId));
+
+        app.MapGet("/attachment/chat/{chatId}/{file}", (HttpContext ctx, string chatId, string file) =>
+            ProxyAgentAssetAsync(ctx, hub, $"/attachment/chat/{Uri.EscapeDataString(chatId)}/{Uri.EscapeDataString(file)}", chatId));
+
+        app.MapGet("/attachment/project/{file}", (HttpContext ctx, string file) =>
+            ProxyAgentAssetAsync(ctx, hub, $"/attachment/project/{Uri.EscapeDataString(file)}"));
+
+        app.MapGet("/plugin-assets/{pluginId}/{**path}", (HttpContext ctx, string pluginId, string path) =>
+            ProxyAgentAssetAsync(ctx, hub, $"/plugin-assets/{Uri.EscapeDataString(pluginId)}/{path}"));
 
         app.MapGet("/", (HttpContext ctx) =>
         {

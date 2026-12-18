@@ -23,7 +23,8 @@ public sealed record InstanceRecord(
     InstanceInfo Info,
     InstanceState State,
     int? Clients,
-    string Kind = ParticipantKind.Agent)
+    string Kind = ParticipantKind.Agent,
+    IReadOnlyList<HubChatSummaryDto>? Chats = null)
 {
     /// <summary>True when the instance offers an address to connect to. A REPL or an <c>mcp</c>
     /// session holds a project without serving, and there is nothing to ask it.</summary>

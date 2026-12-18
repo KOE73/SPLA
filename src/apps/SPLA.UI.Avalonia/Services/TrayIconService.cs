@@ -52,6 +52,7 @@ public sealed class TrayIconService : IAsyncDisposable
     /// constructing a <see cref="SurfaceWindow"/> directly, so repeated clicks raise the same window
     /// rather than piling up duplicates.</summary>
     private SurfaceWindow? _projectsWindow;
+    private SurfaceWindow? _newProjectWindow;
 
     /// <summary>Ends this process. Set by <c>App.RunAsHubShell</c>, since only it holds the
     /// application lifetime — the tray itself has no window to shut down through.</summary>
@@ -124,6 +125,10 @@ public sealed class TrayIconService : IAsyncDisposable
         // beyond loopback can be opened from another machine entirely, where no tray exists at all.
         menu.Items.Add(new NativeMenuItemSeparator());
 
+        var newProject = new NativeMenuItem("New project…");
+        newProject.Click += (_, _) => OpenNewProjectWizard();
+        menu.Items.Add(newProject);
+
         var manage = new NativeMenuItem("Manage projects…");
         manage.Click += (_, _) => OpenProjectsWindow();
         menu.Items.Add(manage);
@@ -187,6 +192,22 @@ public sealed class TrayIconService : IAsyncDisposable
         _projectsWindow = new SurfaceWindow("hub", "Projects", baseUrl: _hubUrl);
         _projectsWindow.Closed += (_, _) => _projectsWindow = null;
         _projectsWindow.Show();
+    }
+
+    private void OpenNewProjectWizard()
+    {
+        if (_newProjectWindow is not null)
+        {
+            if (_newProjectWindow.WindowState == WindowState.Minimized) _newProjectWindow.WindowState = WindowState.Normal;
+            _newProjectWindow.Show();
+            _newProjectWindow.Activate();
+            return;
+        }
+
+        _newProjectWindow = new SurfaceWindow(
+            "newProject", "New Project", baseUrl: _hubUrl, width: 680, height: 580);
+        _newProjectWindow.Closed += (_, _) => _newProjectWindow = null;
+        _newProjectWindow.Show();
     }
 
     private NativeMenuItem BuildProjectItem(IReadOnlyList<InstanceRecord> participants)

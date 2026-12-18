@@ -103,6 +103,121 @@ public static class ProjectFactory
     /// <summary>The plugin id that stands for "every plugin without an entry of its own".</summary>
     public const string PluginWildcard = "*";
 
+    /// <summary>Display name of the personal Scratchpad project used when no project is specified.</summary>
+    public const string ScratchpadName = "Scratchpad";
+
+    /// <summary>Path to the personal Scratchpad manifest under <c>~/.spla/scratchpad/scratchpad.spla</c>.</summary>
+    public static string GetPersonalScratchpadPath(string? defaultsDir = null)
+    {
+        var root = string.IsNullOrWhiteSpace(defaultsDir)
+            ? ConfigLoader.GetDefaultsDir()
+            : Path.GetFullPath(defaultsDir);
+        return Path.Combine(root, "scratchpad", "scratchpad.spla");
+    }
+
+    /// <summary>True when <paramref name="manifestPath"/> points to the personal Scratchpad manifest.</summary>
+    public static bool IsPersonalScratchpad(string? manifestPath, string? defaultsDir = null)
+    {
+        if (string.IsNullOrWhiteSpace(manifestPath)) return false;
+        try
+        {
+            return string.Equals(
+                Path.GetFullPath(manifestPath),
+                Path.GetFullPath(GetPersonalScratchpadPath(defaultsDir)),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Ensures the personal Scratchpad manifest (<c>~/.spla/scratchpad/scratchpad.spla</c>) exists
+    /// with deterministic quick-chat defaults and returns its path.
+    /// </summary>
+    public static string EnsurePersonalScratchpad(string? defaultsDir = null)
+    {
+        var path = GetPersonalScratchpadPath(defaultsDir);
+        if (File.Exists(path)) return path;
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var project = new SplaProject
+        {
+            Name = ScratchpadName,
+            Ignore = [.. ConfigLoader.DefaultIgnorePatterns],
+            Agent = new SplaAgentSection
+            {
+                Mode = "Chat",
+                AgentsMd = "ignore",
+                Capabilities = ["core.resources", "core.blobs", "core.memory", "core.web"]
+            },
+            Plugins = new Dictionary<string, SplaPluginSection>(StringComparer.OrdinalIgnoreCase)
+            {
+                [PluginWildcard] = new SplaPluginSection { Enabled = false },
+                ["documents"] = new SplaPluginSection { Enabled = true }
+            }
+        };
+        ConfigLoader.SaveProject(project, path);
+        return path;
+    }
+
+    /// <summary>
+    /// Creates a new project in <paramref name="directory"/> with explicit wizard selections for
+    /// capabilities, plugins, and optional default model id.
+    /// </summary>
+    public static string CreateConfigured(
+        string directory,
+        string? name,
+        IReadOnlyList<string>? explicitCapabilities,
+        IReadOnlyList<string>? enabledPlugins,
+        string? defaultModelId)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new ArgumentException("Project directory must not be empty.", nameof(directory));
+
+        var dir = Path.GetFullPath(directory);
+        var projectName = string.IsNullOrWhiteSpace(name)
+            ? new DirectoryInfo(dir).Name
+            : name.Trim();
+
+        var existing = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.spla") : [];
+        if (existing.Length > 0)
+            throw new InvalidOperationException(
+                $"{dir} already holds a project ({Path.GetFileName(existing[0])}). Choose another folder or open the existing project.");
+
+        var manifestPath = ManifestPathFor(dir, projectName);
+        Directory.CreateDirectory(dir);
+
+        var plugins = new Dictionary<string, SplaPluginSection>(StringComparer.OrdinalIgnoreCase)
+        {
+            [PluginWildcard] = new SplaPluginSection { Enabled = false }
+        };
+        if (enabledPlugins != null)
+        {
+            foreach (var pluginId in enabledPlugins)
+            {
+                if (string.IsNullOrWhiteSpace(pluginId)) continue;
+                var id = pluginId.Trim();
+                if (string.Equals(id, PluginWildcard, StringComparison.Ordinal)) continue;
+                plugins[id] = new SplaPluginSection { Enabled = true };
+            }
+        }
+
+        var agent = new SplaAgentSection
+        {
+            Capabilities = explicitCapabilities is null ? null : [.. explicitCapabilities],
+            Model = string.IsNullOrWhiteSpace(defaultModelId) ? null : defaultModelId.Trim()
+        };
+
+        var project = new SplaProject
+        {
+            Name = projectName,
+            Ignore = [.. ConfigLoader.DefaultIgnorePatterns],
+            Agent = agent,
+            Plugins = plugins
+        };
+        ConfigLoader.SaveProject(project, manifestPath);
+        return manifestPath;
+    }
+
     private static string SanitizeFileName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
