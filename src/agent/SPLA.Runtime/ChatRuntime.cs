@@ -1534,8 +1534,23 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
             _attachedFiles[message] = stored.Select(f => f.Clone()).ToList();
     }
 
+    private static bool _codePagesRegistered;
+
     private static bool TryDecodeUtf8Text(byte[] bytes, out string text)
     {
+        if (bytes.Length == 0) { text = ""; return true; }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+        {
+            text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+            return !text.Contains('\0');
+        }
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+        {
+            text = Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+            return !text.Contains('\0');
+        }
+
         try
         {
             text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
@@ -1546,8 +1561,24 @@ public sealed class ChatRuntime : IDisposable, SPLA.Domain.Agent.IBackgroundTask
         }
         catch (DecoderFallbackException)
         {
-            text = "";
-            return false;
+            var limit = Math.Min(bytes.Length, 4096);
+            for (var i = 0; i < limit; i++)
+            {
+                var b = bytes[i];
+                if (b < 0x20 && b is not (0x09 or 0x0A or 0x0C or 0x0D))
+                {
+                    text = "";
+                    return false;
+                }
+            }
+
+            if (!_codePagesRegistered)
+            {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                _codePagesRegistered = true;
+            }
+            text = Encoding.GetEncoding(1251).GetString(bytes);
+            return true;
         }
     }
 

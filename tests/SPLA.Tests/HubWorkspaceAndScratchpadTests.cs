@@ -46,12 +46,13 @@ public sealed class HubWorkspaceAndScratchpadTests
 
             var raw = ConfigLoader.LoadProjectRaw(p1);
             Assert.Equal(ProjectFactory.ScratchpadName, raw.Name);
-            Assert.Equal("Chat", raw.Agent?.Mode);
+            Assert.Equal("Research", raw.Agent?.Mode);
             Assert.Equal("ignore", raw.Agent?.AgentsMd);
             Assert.NotNull(raw.Agent?.Capabilities);
             Assert.Contains("core.web", raw.Agent!.Capabilities!);
             Assert.False(raw.Plugins!["*"].Enabled);
             Assert.True(raw.Plugins!["documents"].Enabled);
+            Assert.True(raw.Plugins!["pdf"].Enabled);
         }
         finally
         {

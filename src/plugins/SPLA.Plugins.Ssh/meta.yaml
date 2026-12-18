@@ -3,6 +3,8 @@ version: 0.1.0
 type: dll
 entry_point: SPLA.Plugins.Ssh.dll
 web_settings_entry: web/dist/settings.js
+description: Remote command execution, live watched SSH terminal sessions, and SFTP file access on configured hosts.
+summon: Use when running commands or transferring files on remote Linux/Unix hosts over SSH or SFTP.
 default_prompt: |
   SSH tools run commands on remote hosts. Sessions are live and human-visible: the operator watches
   the commands and output appear in a terminal panel and can type into the same shell.

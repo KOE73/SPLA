@@ -3,6 +3,8 @@ version: 0.1.0
 type: dll
 entry_point: SPLA.Plugins.Sql.dll
 web_settings_entry: web/dist/settings.js
+description: Read-only SQL queries and schema inspection over named MSSQL, PostgreSQL, and SQLite connections.
+summon: Use when inspecting database schemas or running read-only SQL queries against configured databases.
 default_prompt: |
   SQL database tools are available. Databases are reached through named connections: you use a name,
   and the credentials behind it are resolved for you and never shown. Connections are configured by

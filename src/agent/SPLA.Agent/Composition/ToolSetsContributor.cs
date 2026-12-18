@@ -31,6 +31,8 @@ public sealed class ToolSetsContributor : IAgentContributor
 
     public AgentContribution Contribute(AgentContributionContext context)
     {
+        if (context.Mode == SPLA.Domain.Models.AgentMode.Chat) return AgentContribution.None;
+
         var session = _session ?? AgentSessionScope.Current?.ToolSets;
 
         var announced = _sets.All

@@ -67,7 +67,7 @@ Deny everything except `Scope.Agent` (rule 1), skill-activation Ask and skill-re
 ## Tool visibility vs. enforcement
 
 `ToolModeFilter` decides which tools are even *offered* to the model in a mode (Chat sees only
-`Scope.Agent`; Internet needs Research/Edit/Agent; Read needs Inspect/Edit/Agent; Write needs
+`Scope.Agent`; Internet needs Research/Edit/Agent; Read needs Research/Inspect/Edit/Agent; Write needs
 Edit/Agent; Execute needs Agent). This is a UX filter. **Enforcement is `PermissionManager` at
 execution time** (`McpHost.ExecuteToolAsync`): a `Deny` returns an error to the model, an `Ask`
 routes an interactive prompt via `PermissionScope` to the initiating client and blocks on the answer.

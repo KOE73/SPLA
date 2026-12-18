@@ -136,7 +136,34 @@ public static class ProjectFactory
     public static string EnsurePersonalScratchpad(string? defaultsDir = null)
     {
         var path = GetPersonalScratchpadPath(defaultsDir);
-        if (File.Exists(path)) return path;
+        if (File.Exists(path))
+        {
+            try
+            {
+                var existing = ConfigLoader.LoadProjectRaw(path);
+                var dirty = false;
+                if (existing.Agent != null &&
+                    string.Equals(existing.Agent.Mode, "Chat", StringComparison.OrdinalIgnoreCase))
+                {
+                    existing.Agent.Mode = "Research";
+                    dirty = true;
+                }
+
+                existing.Plugins ??= new Dictionary<string, SplaPluginSection>(StringComparer.OrdinalIgnoreCase);
+                if (!existing.Plugins.ContainsKey("pdf"))
+                {
+                    existing.Plugins["pdf"] = new SplaPluginSection { Enabled = true };
+                    dirty = true;
+                }
+
+                if (dirty) ConfigLoader.SaveProject(existing, path);
+            }
+            catch
+            {
+                // Keep opening even if an older user edit is temporarily unparseable.
+            }
+            return path;
+        }
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var project = new SplaProject
@@ -145,14 +172,15 @@ public static class ProjectFactory
             Ignore = [.. ConfigLoader.DefaultIgnorePatterns],
             Agent = new SplaAgentSection
             {
-                Mode = "Chat",
+                Mode = "Research",
                 AgentsMd = "ignore",
                 Capabilities = ["core.resources", "core.blobs", "core.memory", "core.web"]
             },
             Plugins = new Dictionary<string, SplaPluginSection>(StringComparer.OrdinalIgnoreCase)
             {
                 [PluginWildcard] = new SplaPluginSection { Enabled = false },
-                ["documents"] = new SplaPluginSection { Enabled = true }
+                ["documents"] = new SplaPluginSection { Enabled = true },
+                ["pdf"] = new SplaPluginSection { Enabled = true }
             }
         };
         ConfigLoader.SaveProject(project, path);

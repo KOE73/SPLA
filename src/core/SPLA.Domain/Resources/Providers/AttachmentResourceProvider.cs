@@ -29,7 +29,7 @@ public sealed class AttachmentResourceProvider
     public string Scheme => "attachment";
 
     public string Summary =>
-        "chat and project attachments — attachment://chat/report.csv, attachment://project/spec.docx";
+        "user-attached chat and project files (including <attachment ... mode=\"reference\" /> tags) — e.g. attachment://chat/scan.pdf, attachment://chat/report.csv, attachment://project/spec.docx";
 
     public Task<ResourceContent> ReadAsync(ResourceUri uri, CancellationToken ct = default)
     {

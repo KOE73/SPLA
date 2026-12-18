@@ -2,6 +2,8 @@ id: network
 version: 1.1.0
 type: dll
 entry_point: SPLA.Plugins.Network.dll
+description: "Network diagnostics: interfaces, routes, ARP, ping, traceroute, DNS, WHOIS, TLS, SMTP, and TCP/UDP port checks."
+summon: Use when diagnosing hosts, IP routing, DNS, TLS certificates, or network connectivity and ports.
 default_prompt: |
   Network diagnostic and utility tools are available.
 

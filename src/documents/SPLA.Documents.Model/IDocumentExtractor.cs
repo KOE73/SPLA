@@ -28,6 +28,7 @@ public static class DocumentContentTypes
     public const string Docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     public const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     public const string Pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    public const string Pdf = "application/pdf";
     public const string Markdown = "text/markdown";
     public const string PlainText = "text/plain; charset=utf-8";
     public const string Json = "application/json";

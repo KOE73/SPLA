@@ -721,6 +721,7 @@ public static class SettingsOps
             {
                 Id = d.Meta.Id,
                 Name = d.Meta.Metadata.TryGetValue("name", out var n) && !string.IsNullOrWhiteSpace(n) ? n : d.Meta.Id,
+                Description = Blank(d.Meta.Description),
                 Type = d.Meta.Type,
                 Version = d.Meta.Version,
                 // Prefer the live settings section (reflects edits made this session); the descriptor's

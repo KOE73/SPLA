@@ -47,6 +47,15 @@ public class AgentScopeGatingTests
         Assert.Equal(ToolScope.Agent, allowed[0].Function.Scope);
     }
 
+    [Fact]
+    public void Filter_allows_project_and_local_reads_in_research_but_blocks_writes()
+    {
+        Assert.True(ToolModeFilter.IsAllowed(Tool(ToolScope.Project, ToolEffect.Read), AgentMode.Research));
+        Assert.True(ToolModeFilter.IsAllowed(Tool(ToolScope.Local, ToolEffect.Read), AgentMode.Research));
+        Assert.True(ToolModeFilter.IsAllowed(Tool(ToolScope.Internet, ToolEffect.Read), AgentMode.Research));
+        Assert.False(ToolModeFilter.IsAllowed(Tool(ToolScope.Project, ToolEffect.Write), AgentMode.Research));
+    }
+
     [Theory]
     [InlineData(AgentMode.Chat)]
     [InlineData(AgentMode.Research)]

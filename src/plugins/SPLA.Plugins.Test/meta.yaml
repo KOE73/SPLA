@@ -2,6 +2,8 @@ id: test
 version: 1.0.0
 type: dll
 entry_point: SPLA.Plugins.Test.dll
+description: Diagnostic test plugin providing a simple ping/pong check to verify plugin loading.
+summon: Use only when testing the plugin subsystem itself.
 default_prompt: |
   You have access to the 'test' plugin. 
   Test plugin tools are available for plugin-system diagnostics.

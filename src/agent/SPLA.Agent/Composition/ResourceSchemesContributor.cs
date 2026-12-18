@@ -35,9 +35,9 @@ public sealed class ResourceSchemesContributor : IAgentContributor
         var body = new StringBuilder();
         body.Append(
             "--- Resource Addresses ---\n" +
-            "Resources beyond ordinary project files are also reachable through scheme://path " +
-            "addresses. Each scheme below supports only the verbs listed for it — calling one that is " +
-            "not listed will be refused, so check the list rather than trying.");
+            "Resources beyond ordinary project files — including user-attached <attachment ... uri=\"attachment://...\" mode=\"reference\" /> files — " +
+            "are reachable through scheme://path addresses via resource_read and the other resource_* tools. " +
+            "Each scheme below supports only the verbs listed for it — calling one that is not listed will be refused, so check the list rather than trying.");
         foreach (var card in cards)
             body.Append($"\n- {card.Scheme}:// — {card.Summary}; verbs: {string.Join(", ", card.Verbs.Select(VerbWord))}");
 
@@ -50,7 +50,9 @@ public sealed class ResourceSchemesContributor : IAgentContributor
         {
             body.Append(
                 "\nresource_read takes an optional 'as' (a target MIME type) which projects the content " +
-                "before returning it. Registered projections:");
+                "before returning it — textual targets (e.g. text/markdown, text/plain) return text inline, " +
+                "and image targets (e.g. image/png) attach a viewable picture (for example, a rendered PDF page when a scan has no text layer). " +
+                "Registered projections:");
             foreach (var card in conversions)
                 body.Append($"\n- {card.SourceType} -> {card.TargetType} — {card.Summary}");
         }

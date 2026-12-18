@@ -1,0 +1,20 @@
+id: pdf
+version: 1.0.0
+type: dll
+entry_point: SPLA.Plugins.Pdf.dll
+description: Inspect PDF files, extract their text layer, and render pages as images for visual reading.
+summon: Use when reading, inspecting, classifying, or visually examining digital or scanned PDF documents.
+default_prompt: |
+  PDF files (including user-attached <attachment ... uri="attachment://..." mode="reference" /> documents) can be read both as extracted text and as rendered page pictures.
+
+  A PDF page may carry a digital text layer, raster scan imagery, vector drawings/stamps, or a mix of them. Pages without a text layer (scans, photos, stamped forms) have empty/flagged text extraction and are readable visually as rendered PNG images.
+  Embedded PDF image streams are often split into scan strips, stored as MRC mask layers or fax/JBIG2 bitstreams, rotated via page transforms, or missing vector stamps and annotations; full-page rendering composites the page as a reader sees it.
+
+  pdf_inspect       — page count, document metadata, and per-page diagnostics (dimensions, rotation, character
+                      count, embedded image count, and page kind: text, scan, mixed, or empty).
+  pdf_extract_text  — text layer of selected pages as markdown, plain text, or a typed JSON block tree. Pages
+                      without a text layer are marked explicitly in the output.
+  pdf_render_pages  — renders selected PDF pages to PNG images at bounded resolution, stores each rendered page
+                      as a blob:<handle>, and attaches the pictures for visual inspection.
+
+  All three tools accept workspace paths, attachment:// URIs (e.g. attachment://chat/scan.pdf), and blob:<handle> values. When core.resources is enabled, resource_read also reads PDF URIs as text (as="text/markdown" or "text/plain") or as a rendered page-1 picture (as="image/png").

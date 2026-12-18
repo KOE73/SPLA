@@ -1,7 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using SPLA.Agent.Composition;
+using SPLA.Domain.Formats;
 using SPLA.Domain.Host;
+using SPLA.Domain.Project;
 using SPLA.Domain.Resources;
 using SPLA.Domain.Resources.Providers;
 using SPLA.Domain.Settings;
@@ -80,5 +84,31 @@ public sealed class ResourceSchemesContributorTests
 
         var body = Assert.Single(Contribute(settings).Context).Body;
         Assert.Contains("file://", body);
+    }
+
+    [Fact]
+    public void Explains_reference_attachments_and_image_projections_when_registered()
+    {
+        var settings = new ResolvedSettings { Capabilities = ["core.resources"] };
+        settings.Project = new LocalProject(settings, new MemoryProjectBackend());
+        ResourceRegistry.For(settings).Register(
+            new AttachmentResourceProvider(() => settings.Project, () => "chat-1"));
+        FormatConverterRegistry.For(settings).Register(new FakePdfPngConverter());
+
+        var body = Assert.Single(Contribute(settings).Context).Body;
+
+        Assert.Contains("mode=\"reference\"", body);
+        Assert.Contains("attachment://", body);
+        Assert.Contains("image/png", body);
+        Assert.Contains("application/pdf -> image/png", body);
+    }
+
+    private sealed class FakePdfPngConverter : IFormatConverter
+    {
+        public string SourceType => "application/pdf";
+        public string TargetType => "image/png";
+        public string Summary => "PDF page 1 rasterized to PNG — viewable picture";
+        public Task<ResourceContent> ConvertAsync(ResourceContent source, IReadOnlyDictionary<string, object?>? options, CancellationToken ct = default)
+            => Task.FromResult(new ResourceContent([], TargetType));
     }
 }

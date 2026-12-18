@@ -42,10 +42,12 @@ public sealed class ResourceReadTool : ResourceToolBase
         {
             Name = Name,
             Description =
-                "Reads the content at a resource address (scheme://path). Text comes back as text; " +
-                "binary is stored as a blob:<handle> instead of being inlined. Set 'as' to a target " +
-                "MIME type to have the content projected first (e.g. application/yaml from JSON, " +
-                "text/plain from bytes) — the refusal lists what the source can actually reach.",
+                "Reads the content at a resource address (scheme://path), including user-attached " +
+                "<attachment ... uri=\"attachment://...\" mode=\"reference\" /> files. Text comes back inline; " +
+                "raw binary is stored as a blob:<handle> instead of being inlined. Set 'as' to a target MIME type " +
+                "to project binary or structured formats on read (e.g. 'text/markdown' or 'text/plain' for a " +
+                "document/PDF text layer, 'image/png' for a rendered PDF page picture on scanned pages, " +
+                "'application/yaml' from JSON) — the refusal lists what the source can actually reach.",
             Scope = ToolScope.Project,
             Effect = ToolEffect.Read,
             Risk = ToolRisk.Low,
@@ -138,11 +140,11 @@ public sealed class ResourceReadTool : ResourceToolBase
                     new ToolImage(Convert.ToBase64String(bytes), produced, keep, uri.ToString()));
 
             if (forced == OutputTarget.Context && IsTextual(produced, bytes))
-                return ToolResult.Text(Encoding.UTF8.GetString(Strip(bytes)));
+                return ToolResult.Text(DecodeText(bytes));
 
             var target = forced == OutputTarget.Context ? OutputTarget.Blob : forced;
             var payload = IsTextual(produced, bytes)
-                ? BlobPayload.OfText(Encoding.UTF8.GetString(Strip(bytes)), produced)
+                ? BlobPayload.OfText(DecodeText(bytes), produced)
                 : BlobPayload.OfBytes(bytes, produced);
 
             var note = DataChannel.Route(
@@ -181,4 +183,30 @@ public sealed class ResourceReadTool : ResourceToolBase
     /// U+FEFF at the front of every file the model reads.</summary>
     private static byte[] Strip(byte[] bytes)
         => bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? bytes[3..] : bytes;
+
+    private static bool _codePagesRegistered;
+
+    private static string DecodeText(byte[] bytes)
+    {
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+            return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+
+        var body = Strip(bytes);
+        try
+        {
+            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
+                .GetString(body);
+        }
+        catch (DecoderFallbackException)
+        {
+            if (!_codePagesRegistered)
+            {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                _codePagesRegistered = true;
+            }
+            return Encoding.GetEncoding(1251).GetString(body);
+        }
+    }
 }

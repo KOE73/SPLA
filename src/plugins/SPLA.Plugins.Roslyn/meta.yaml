@@ -2,6 +2,8 @@ id: roslyn
 version: 1.0.0
 type: dll
 entry_point: SPLA.Plugins.Roslyn.dll
+description: C# compiler diagnostics, C# orchestration scripts, and .NET project build/test/run tools.
+summon: Use when checking C# compilation, running multi-step C# tool scripts, or building and testing .NET projects.
 default_prompt: |
   C# tooling (Roslyn) is available.
 

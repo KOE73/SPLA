@@ -2,6 +2,8 @@ id: browser
 version: 0.1.0
 type: dll
 entry_point: SPLA.Plugins.Browser.dll
+description: Headless Chromium browser automation (navigate, inspect DOM, click, fill forms, take screenshots).
+summon: Use when asked to open, inspect, interact with, or screenshot live web pages in a browser.
 
 # ── Launch argument flags ──────────────────────────────────────────────────────────────────────
 # All flags are true (enabled) by default — this matches Playwright's stock behaviour.

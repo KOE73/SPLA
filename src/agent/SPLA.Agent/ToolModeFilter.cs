@@ -30,9 +30,9 @@ public static class ToolModeFilter
         if (tool.Function.Scope == ToolScope.Internet)
             return mode is AgentMode.Research or AgentMode.Edit or AgentMode.Agent;
 
-        // Local read tools: Inspect, Edit, Agent
+        // Local/project read tools: Research, Inspect, Edit, Agent
         if (tool.Function.Effect == ToolEffect.Read)
-            return mode is AgentMode.Inspect or AgentMode.Edit or AgentMode.Agent;
+            return mode is AgentMode.Research or AgentMode.Inspect or AgentMode.Edit or AgentMode.Agent;
 
         // Local write tools: Edit, Agent
         if (tool.Function.Effect == ToolEffect.Write)

@@ -48,9 +48,9 @@ public abstract class ResourceToolBase : IMcpTool
     protected static object UriParameter => new
     {
         type = "string",
-        description = "The resource address: scheme://authority/path — e.g. file:///src/app.cs, " +
-                      "sftp://host/etc/nginx.conf. The schemes available to you, and the verbs each " +
-                      "one supports, are listed in your system prompt."
+        description = "The resource address: scheme://authority/path — e.g. attachment://chat/scan.pdf, " +
+                      "file:///src/app.cs, sftp://host/etc/nginx.conf. The schemes available to you, and " +
+                      "the verbs each one supports, are listed in your system prompt."
     };
 
     /// <summary>

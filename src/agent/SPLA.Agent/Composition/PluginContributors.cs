@@ -16,6 +16,8 @@ public sealed class PluginPromptContributor : IAgentContributor
 
     public AgentContribution Contribute(AgentContributionContext context)
     {
+        if (context.Mode == SPLA.Domain.Models.AgentMode.Chat) return AgentContribution.None;
+
         var items = new List<ContextItem>();
         foreach (var plugin in _plugins.GetActivePlugins())
         {
@@ -47,6 +49,8 @@ public sealed class PluginCommandContributor : IAgentContributor
 
     public AgentContribution Contribute(AgentContributionContext context)
     {
+        if (context.Mode == SPLA.Domain.Models.AgentMode.Chat) return AgentContribution.None;
+
         var commands = _plugins.GetUiCommands();
         if (commands.Count == 0) return AgentContribution.None;
 

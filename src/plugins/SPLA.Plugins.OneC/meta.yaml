@@ -1,7 +1,10 @@
 id: onec
+version: 0.1.0
 type: dll
 entry_point: SPLA.Plugins.OneC.dll
 web_settings_entry: web/dist/settings.js
+description: "Indexed analysis and dependency graph browser for exported 1C:Enterprise configurations."
+summon: "Use when searching, explaining, or tracing dependencies and data flow across 1C:Enterprise configuration objects."
 default_prompt: |
   Provides indexed analysis of exported 1C:Enterprise configurations: object lookup and explanation,
   incoming and outgoing dependencies, references, readers, and writers. The project-local SQLite
